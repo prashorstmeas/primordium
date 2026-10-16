@@ -35,7 +35,10 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] docs/TUNING_LOG.md started; baseline (50 seeds) logged
 - [x] Target 5 unreachable at defaults (viability floor = err_cat_frac); fixed via functional_min_frac 0.3
 - [ ] Genome quality: func_frac ≥ 0.9 and L ≥ 16 reachable
-- [ ] Stage-3 bottleneck so win rate 10–35% and shelter matters
+- [x] Stage-3 bottleneck: ALK decay 0.004 + c_locus 0.002 give 19–38% autopilot wins (scan 7–8)
+- [ ] Scan 8 (shelter strength) resume + log
+- [ ] Scan 9: continuous shelter of oldest q=1 cells drags genome quality? (tie-break diagnostic)
+- [ ] Shelter gain ≥ 10 pp (target 6)
 - [ ] Write candidate to params.json, make params, 50-seed acceptance run
 - [ ] Execute notebook against final run; update SIM_MODEL §15 defaults note
 ## M4 — Godot port + parity + bench
@@ -43,6 +46,8 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 ## M6 — Save/load + Windows build
 
 ## Found along the way
+- GitHub repo prashorstmeas/primordium (private) created 17/10/2026; one branch + PR per milestone.
+- Scan 8: continuous shelter prevents every stage-3 extinction, but rescued and even autopilot-winning seeds then TIMEOUT. q clamps at 1.0, so the policy's cell_id tie-break re-shelters the same oldest cells forever.
 - WSL restarted twice during long sweeps (07/10/2026), killing detached runs. Harness now resumes from partial.jsonl.
 - Python 3.12's `sum()` is Neumaier-compensated; state-affecting sums must be explicit loops (ARCHITECTURE §3 rule 8).
 - Godot 4.7.2 `minf`/`maxf` return −0.0 on ±0 ties in either order; core code writes min/max as comparisons (§3 rule 4).

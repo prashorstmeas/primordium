@@ -3,7 +3,7 @@
 Not part of the simulation core. Policies act only through Sim.queue_event, as the UI will.
 
   python -m primordium_sim.tuning --seeds 1:50 --jobs 32 --out ../runs/tuning/<tag> [--set k=v ...]
-      [--suites autopilot,knockout,errthresh,shelter] [--params path]
+      [--suites autopilot,knockout,errthresh,shelter] [--params path] [--shelter-tiebreak oldest|youngest]
 
 Writes results.csv (one row per suite x seed) and targets.json (the six M3 targets).
 """
@@ -32,27 +32,33 @@ SHELTER_N = 50
 P_CHECK_TICK = 3000
 
 
-def shelter_policy(sim: Sim) -> None:
-    """Shelter the 50 highest-q cells whenever the cooldown allows, from tick 6,000."""
+def shelter_policy(sim: Sim, tiebreak: str = "youngest") -> None:
+    """Shelter the 50 highest-q cells whenever the cooldown allows, from tick 6,000.
+
+    q clamps at 1.0, so after the crossing most cells tie; `tiebreak` picks the lowest
+    (oldest) or highest (youngest) cell_id among equal q. Youngest is the M3
+    acceptance policy (Eric, 17/10/2026): oldest re-shelters the same cells forever.
+    """
     c = sim.cells
     if sim.tick < SHELTER_FROM or sim.tick < sim.cooldown_ready[SHELTER] or len(c) == 0:
         return
-    top = sorted(range(len(c)), key=lambda k: (-c.q[k], c.cell_id[k]))[:SHELTER_N]
+    sign = 1 if tiebreak == "oldest" else -1
+    top = sorted(range(len(c)), key=lambda k: (-c.q[k], sign * c.cell_id[k]))[:SHELTER_N]
     sim.queue_event({"type": SHELTER, "cell_ids": [c.cell_id[k] for k in top]})
 
 
 def run_case(args: tuple) -> dict:
-    suite, seed, params_path, overrides, ts_dir = args
+    suite, seed, params_path, overrides, ts_dir, tiebreak = args
     p = P.load(params_path)
     over = {**overrides, **SUITES[suite]}
     if over:
         p = p.with_values(**over)
     t0 = time.perf_counter()
     sim = Sim(p, seed)
-    policy = shelter_policy if suite == "shelter" else None
+    shelter = suite == "shelter"
     while sim.outcome == RUNNING:
-        if policy:
-            policy(sim)
+        if shelter:
+            shelter_policy(sim, tiebreak)
         sim.step()
     if ts_dir:
         with open(f"{ts_dir}/{suite}_{seed}.csv", "w", newline="") as f:
@@ -130,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--set", nargs="*", default=[])
     ap.add_argument("--suites", default=",".join(SUITES))
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--shelter-tiebreak", choices=["oldest", "youngest"], default="youngest")
     a = ap.parse_args(argv)
     lo, _, hi = a.seeds.partition(":")
     seeds = range(int(lo), int(hi or lo) + 1)
@@ -140,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     order = {"autopilot": 0, "shelter": 1, "errthresh": 2, "knockout": 3}
     ts_dir = a.out / "ts"
     ts_dir.mkdir(parents=True, exist_ok=True)
-    jobs = [(s, sd, a.params, over, str(ts_dir)) for s in sorted(suites, key=order.get) for sd in seeds]
+    jobs = [(s, sd, a.params, over, str(ts_dir), a.shelter_tiebreak)
+            for s in sorted(suites, key=order.get) for sd in seeds]
     # Results are appended to partial.jsonl as they finish; a rerun skips cases already done.
     partial = a.out / "partial.jsonl"
     done = [json.loads(line) for line in partial.read_text().splitlines()] if partial.exists() else []
@@ -162,6 +170,7 @@ def main(argv: list[str] | None = None) -> int:
         wr.writerows(rows)
     sc = score(rows, base.values["stage2_end"])
     sc["overrides"] = over
+    sc["shelter_tiebreak"] = a.shelter_tiebreak
     sc["params_sha256"] = base.compiled_sha256
     sc["seeds"] = a.seeds
     sc["wall_seconds"] = round(time.perf_counter() - t0)
