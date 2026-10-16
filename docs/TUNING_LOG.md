@@ -163,3 +163,28 @@ Same base as scan 8; autopilot rows reused from scan 8 (shelter params don't aff
 The youngest-first tie-break removes the drag: shelter now converts rescued seeds into wins. Default shelter strength (R4) only just clears 10 pp on 16 seeds, too close given SE ≈ 14 pp. Continuous shelter (duration 500) leaves more TIMEOUTs than intermittent (300 of every 500 ticks), consistent with protection that is blind to genome quality relaxing purifying selection (cf. Shreesha & Levin 2023, *Entropy* 25:131, where cellular competency masks structural-genome quality).
 
 **Candidate = R3:** base overrides + `wane_ticks` 1500, `alk_decay` 0.004, `shelter_mortality_mult` 0.1, `shelter_cost_mult` 0.5 (`shelter_duration` stays 300). Written to `params.json` for the 50-seed acceptance run.
+
+## Acceptance run 10 — candidate R3, 50 seeds (`runs/tuning/10_acceptance`)
+
+| Target | Value | Pass |
+|---|---|---|
+| 1 Extinct before stage 3 | 0% | ✅ |
+| 2 Win rate | 34% (W 17 / X 29 / T 4) | ✅ (near the 35% ceiling) |
+| 3 Mean `p` > 0.5 at 3,000 | 100% | ✅ |
+| 4 Knockout extinct in stage 3 | 100% | ✅ |
+| 5 Error-threshold control → err. catastrophe | 16% (T 39 / E 8 / W 3) | ❌ |
+| 6 Shelter gain | +18 pp (shelter W 26 / X 19 / T 5) | ✅ |
+
+Target 5 fails because the control escapes: with cheap fidelity (`div_cost_fidelity` 0.1) and fast trait evolution (`trait_mut_scale` 30), `r` climbs from 0 to ~0.4 by tick 5,000; mean func_frac bottoms out at ~0.51, just above `err_cat_frac` 0.5, and recovers to ~0.8 with `r` → 1.
+
+**Threshold replay.** `err_cat_frac` and `err_cat_checks` are read only by the ending check (no draws, no feedback), so outcomes under other thresholds follow exactly from the run-10 trajectories:
+
+| `err_cat_frac` | checks | Control err. cat. | Autopilot W / X / T / E | Shelter W / X / T / E | Gain |
+|---|---|---|---|---|---|
+| 0.50 | 20 | 16% | 17 / 29 / 4 / 0 | 26 / 19 / 5 / 0 | +18 |
+| 0.55 | 20 | 84% | 17 / 29 / 4 / 0 | 26 / 19 / 5 / 0 | +18 |
+| **0.60** | **20** | **100%** | 17 / 29 / 4 / 0 | 26 / 19 / 4 / 1 | +18 |
+| 0.65 | 20 | 100% | 17 / 28 / 4 / 1 | 25 / 19 / 2 / 4 | +16 |
+| 0.70 | 20 | 100% | 15 / 24 / 1 / 10 | 22 / 16 / 1 / 11 | +14 |
+
+Chosen: `err_cat_frac` 0.6 (100% control, 1 of 100 normal-play runs reclassified). Run 11 repeats the full 50-seed acceptance with this value in `params.json`.

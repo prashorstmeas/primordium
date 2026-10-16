@@ -1,6 +1,6 @@
 {
  "format": 1,
- "source_sha256": "b15382dd0124148ebc3027db2a47c1d392ea9d67326bea0fd6aa1d431beb86c4",
+ "source_sha256": "398db028a23b2467646ffdb5f80eb20625fe9d84aed2788d2f82a0affb1f111a",
  "ints": {
   "grid_w": 64,
   "grid_h": 64,
@@ -93,7 +93,7 @@
   "max_p": "9a9999999999c93f",
   "min_q": "333333333333e33f",
   "min_func_frac": "cdccccccccccec3f",
-  "err_cat_frac": "000000000000e03f",
+  "err_cat_frac": "333333333333e33f",
   "shelter_mortality_mult": "9a9999999999b93f",
   "shelter_cost_mult": "000000000000e03f",
   "stress_heat_rate": "9a9999999999a93f"

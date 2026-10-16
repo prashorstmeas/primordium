@@ -42,8 +42,11 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] Candidate R3 written to params.json; make params; test_events cooldown test keeps vent on
 - [x] MVP_SPEC (shelter ×0.1/×0.5, wane 8,000–9,500, Timeout line) and SIM_MODEL §15 updated
 - [x] docs/IDEAS.md: Levin ideas parked
-- [ ] 50-seed acceptance run (runs/tuning/10_acceptance)
-- [ ] Execute notebook against final run; update SIM_MODEL §15 defaults note
+- [x] Acceptance run 10: 5/6 pass; target 5 failed (control evolves r, func_frac floor ~0.51)
+- [x] err_cat_frac 0.6 from exact threshold replay (control 100%, autopilot unchanged)
+- [ ] Acceptance run 11 with final params (runs/tuning/11_acceptance)
+- [ ] Notebook against final run (no nbclient: run cells headless as a script)
+- [ ] Tick M3, open PR m3-tuning → main
 ## M4 — Godot port + parity + bench
 ## M5 — Playable game
 ## M6 — Save/load + Windows build

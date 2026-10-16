@@ -305,7 +305,7 @@ Values are the M3-tuned defaults (17/10/2026). The original values and the evide
 | checks | `check_interval`, `prune_interval` | 50, 1000 | cadence |
 | | `min_pop`, `max_p`, `min_q`, `min_L`, `min_func_frac` | 200, 0.2, 0.6, 16, 0.9 | LUCA criteria |
 | | `luca_generations` | 100 | streak length |
-| | `err_cat_frac`, `err_cat_checks` | 0.5, 20 | error catastrophe |
+| | `err_cat_frac`, `err_cat_checks` | 0.6, 20 | error catastrophe |
 | player | `shelter_cooldown`, `shelter_duration` | 500, 300 | |
 | | `shelter_mortality_mult`, `shelter_cost_mult` | 0.1, 0.5 | |
 | | `relocate_cooldown`, `relocate_max` | 800, 50 | |

@@ -75,7 +75,7 @@ Non-event controls: pause, speed (1×, 4×, 16×, Max), brush size, inspect cell
 
   On win, the game computes the MRCA of all living cells and presents it as **your LUCA**, with its birth tick, generation and traits.
 - **Loss — Extinction.** Population reaches 0.
-- **Loss — Error catastrophe.** Mean functional-locus fraction < 0.5 for 20 consecutive checks.
+- **Loss — Error catastrophe.** Mean functional-locus fraction < 0.6 for 20 consecutive checks.
 - **Timeout.** 60,000 ticks without another ending: "The vent world persists, but life never left it."
 
 Exact thresholds live in params (`SIM_MODEL.md` §15).

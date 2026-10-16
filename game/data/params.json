@@ -92,7 +92,7 @@
     "min_L": 16,
     "min_func_frac": 0.9,
     "luca_generations": 100,
-    "err_cat_frac": 0.5,
+    "err_cat_frac": 0.6,
     "err_cat_checks": 20
   },
   "player": {
