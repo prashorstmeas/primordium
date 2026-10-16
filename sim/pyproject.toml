@@ -1,0 +1,28 @@
+[project]
+name = "primordium-sim"
+version = "0.1.0"
+description = "Python reference implementation of the Primordium simulation core"
+authors = [{ name = "Prashorst (Eric) Meas" }]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0"]
+
+[project.scripts]
+primordium = "primordium_sim.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "pandas>=2.2", "matplotlib>=3.9", "ipykernel>=6.29"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741"]

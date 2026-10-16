@@ -1,0 +1,148 @@
+# Milestones — Primordium MVP
+
+Work on the **first unchecked milestone only**. Read only the docs listed under *Read*.
+A milestone is done when every acceptance check passes. Tick it as `- [x] M# — YYYY-MM-DD — <one-line result>`.
+
+MVP = M0–M6. M7 is a stretch goal.
+
+---
+
+## - [x] M0 — 2026-10-06 — Scaffold builds; `make setup && make params && make test` passes on a clean checkout (Godot 4.7.2)
+
+**Read:** `ARCHITECTURE.md` §1, §5; `REQUIREMENTS.md` §3.
+
+**Build**
+- The repo layout from `ARCHITECTURE.md` §1, with empty modules that import cleanly.
+- `sim/pyproject.toml`: Python ≥ 3.12, dependency `numpy`; dev dependencies `pytest`, `ruff`, `pandas`, `matplotlib`, `ipykernel`; console script `primordium`.
+- Godot project: `project.godot` targeting 4.7, renderer `gl_compatibility`, window 1280×720, stretch `canvas_items`, main scene `ui/main.tscn` (an empty label "Primordium").
+- `game/data/params.json` with every key and default from `SIM_MODEL.md` §15.
+- `tools/build_params.py`: schema validation and compiled output. The warm-up can be a stub returning zero fields until M2, but the output format must be final.
+- `game/tests/run_tests.gd`: discovers `test_*.gd`, runs every `test_*` method, prints a summary, and exits non-zero on failure.
+- `Makefile` targets: `setup`, `params`, `test-py`, `test-godot`, `test`, `golden`, `parity`, `run`, `sweep`, `bench`, `export-win`, `lint`. `GODOT ?= godot`.
+- `.gitignore`: `.godot/`, `sim/.venv/`, `runs/`, `build/`, `__pycache__/`.
+
+**Accept**
+- `make setup && make params && make test` exits 0 on a clean clone.
+- `$(GODOT) --version` prints `4.7.x` (the Makefile checks this and fails with a clear message otherwise).
+
+---
+
+## - [x] M1 — 2026-10-06 — xoshiro128** and float codecs bit-exact in Python and Godot; `make parity` passes 4 seeds × 1,000 outputs and 1,000 hex/base64 doubles
+
+**Read:** `ARCHITECTURE.md` §3, §4; `SIM_MODEL.md` §7.
+
+**Build**
+- `rng.py` / `rng.gd`: `seed`, `next_u32`, `uniform`, `randint`, `irwin_hall`, plus `get_state` / `set_state`.
+- Float hex/base64 helpers in both languages (§4.2).
+- `tools/make_golden.py` producing `golden/rng.json`; `test_rng.gd` compares the values exactly.
+- Python tests: 10⁶ `uniform()` draws have mean 0.5 ± 0.002; `irwin_hall()` over 10⁵ draws has mean 0 ± 0.01 and variance 1 ± 0.02; `randint(n)` is never ≥ n.
+
+**Accept**
+- `make parity` passes on RNG golden data: 4 seeds × 1,000 outputs equal exactly.
+- A float written by Python as hex decodes in Godot to the identical value, checked against 1,000 random doubles including negatives, subnormals and ±0.
+
+---
+
+## - [x] M2 — 2026-10-06 — Python reference sim + CLI; 45 Python tests pass; 20,000 ticks in 91 s; tree.nwk parses (Python parser, R not installed)
+
+**Read:** `SIM_MODEL.md` (all); `ARCHITECTURE.md` §2, §4.3, §6, §8.
+
+**Build**
+- All `primordium_sim` modules per spec, plus a real warm-up in `build_params.py`.
+- CLI:
+  - `primordium run --seed N [--ticks T] [--events file.json] [--params path] --out DIR` → writes `timeseries.csv`, `tree.nwk`, `summary.json`
+  - `primordium sweep --seeds A:B --jobs J --out DIR` → one `summary.json` per seed plus `sweep.csv`
+- Tests:
+  - Diffusion with all-no-flux boundaries conserves total mass to a relative 1e-12 over 1,000 ticks.
+  - Boundary values hold after every tick.
+  - Same seed run twice gives identical `state_hash` at every check; different seeds differ.
+  - Mutation: with fixed `mu`, the empirical locus-break rate over 10⁵ children is within 3σ of `mu`.
+  - Draw-order test: a hand-computed 2-cell, 3-tick scenario matches expected values.
+  - Phylogeny: after a prune, every living cell's node is reachable from the root; Newick has balanced parentheses and one leaf per living cell; the MRCA of a single cell is its own node.
+  - Event validation: cooldowns, `relocate_max`, the name cap, and dead-id handling.
+  - The relocation offset list has 49 entries, sorted per `ARCHITECTURE.md` §7.
+
+**Accept**
+- `make test-py` passes. `make run SEED=1` finishes 20,000 ticks in ≤ 3 min and writes all three outputs.
+- `tree.nwk` loads in R with `ape::read.tree` (if R is installed; otherwise in Python with a minimal parser test).
+
+---
+
+## - [ ] M3 — Tune and validate the model (Python only)
+
+**Read:** `SIM_MODEL.md` §8 (design intent), §15; `MVP_SPEC.md` §5, §11.
+
+**Build**
+- `sim/notebooks/01_tuning.ipynb`: trajectories of population, mean `p`/`q`/`L`/`func_frac` against stage boundaries; sweep summaries; an error-threshold plot (final `func_frac` against `mu × L`).
+- Adjust **only `params.json`** until the targets below hold. Record each change and the resulting numbers in `docs/TUNING_LOG.md` (new file).
+
+**Accept (50 seeds, no player events, unless stated)**
+1. Extinction before stage 3 in < 10% of seeds.
+2. Autopilot LUCA win rate 10–35%.
+3. At tick 3,000, mean `p` > 0.5 in ≥ 80% of seeds (leaky cells still dominate).
+4. **Pump knockout control:** with `init_q = 0` and `trait_mut_scale = 0`, ≥ 95% of seeds go extinct in stage 3.
+5. **Error-threshold control:** with `init_r = 0` and `L_init = 40`, ≥ 80% of seeds end in error catastrophe.
+6. **Shelter helps:** a scripted policy that shelters the 50 highest-`q` cells whenever possible from tick 6,000 raises the win rate by ≥ 10 percentage points over autopilot.
+
+If a target can't be met by tuning, stop and write up what was tried. Don't change model equations without Eric's approval.
+
+---
+
+## - [ ] M4 — Godot port and parity
+
+**Read:** `ARCHITECTURE.md` §2–4, §9, §11; `SIM_MODEL.md` as needed per module.
+
+**Build**
+- Port every module to `game/sim/` (struct-of-arrays, static typing).
+- `tools/make_golden.py` produces the run goldens. `test_parity.gd` compares `state_hash` every 10 ticks, the final Newick string and the outcome.
+- `game/tests/bench.gd` reports ticks/s on the full 64×64 world with 2,000 cells (seeded by a bench override).
+
+**Accept**
+- `make parity` passes: 3 seeds × 40 hash checkpoints, plus Newick and outcome, all exact.
+- `make bench` reports ≥ 20 ticks/s on Eric's laptop. If not, follow `ARCHITECTURE.md` §11 and stop if it's still short.
+
+---
+
+## - [ ] M5 — Playable game
+
+**Read:** `MVP_SPEC.md` (all); `ARCHITECTURE.md` §6, §8, §10.
+
+**Build**
+- The main scene per `MVP_SPEC.md` §9: world view with overlays, cells via MultiMesh, HUD, stage banner, vent gauge, LUCA checklist, action buttons with cooldown bars, mini plot and clade panel.
+- Controls (§10), brush selection, inspect panel, four actions → events.
+- Onboarding cards; ending cards with explainer text (§8) and the run graph.
+- Export to `user://runs/...` (§8) plus an "Open folder" button.
+- `test_replay.gd`: a scripted UI-free session (events at fixed ticks) is run, saved, replayed from the log, and the final `state_hash` must match.
+
+**Accept**
+- `make test` passes, including replay.
+- Manual checklist (Eric): play one full run at mixed speeds. All four actions work and respect cooldowns. Each ending can be reached using params overrides from M3. Overlays read correctly. Named clades show in `tree.nwk` opened in R.
+
+---
+
+## - [ ] M6 — Save/load and Windows build
+
+**Read:** `ARCHITECTURE.md` §6; `REQUIREMENTS.md` §4.
+
+**Build**
+- F5 saves `events.json` plus a `.hash` sidecar to `user://saves/`. F9 shows a list and loads by replay behind a progress bar.
+- `export_presets.cfg` for Windows Desktop (x86_64), and `make export-win` → `build/windows/Primordium.exe`.
+- Optional: a Web preset (threads off) with `make export-web`.
+
+**Accept**
+- Save at a random tick, quit, load: the state hash equals the hash at save time.
+- The exported `.exe` runs on Windows 11 outside the editor and completes a run.
+
+---
+
+## - [ ] M7 — Stretch: rewind and the multiverse
+
+**Read:** `MVP_SPEC.md` §1; this section.
+
+**Build**
+- Auto-snapshot every 1,000 ticks: full state including RNG state and cooldowns, compressed, in memory with a cap of 30.
+- "Rewind" picks a snapshot and starts a **new branch**: the event log forks at that tick. A multiverse panel lists branches as a tree (branch tick, outcome, LUCA traits).
+- A snapshot restored and stepped N ticks must hash-equal the original run stepped N ticks with the same events.
+
+**Accept**
+- The snapshot round-trip test passes. Eric can rewind twice in one session and compare the endings.

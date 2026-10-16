@@ -1,0 +1,132 @@
+# Tuning log — M3
+
+Every parameter change made while tuning, with the numbers that motivated it. Parameters change only in `game/data/params.json` (no model-equation changes in M3).
+
+**How targets are measured.** `python -m primordium_sim.tuning --seeds 1:50 --jobs 30 --out runs/tuning/<tag>` runs four suites per seed and writes `results.csv`, `targets.json` and one trajectory per run. Plots: `sim/notebooks/01_tuning.ipynb`.
+
+| # | Target (MILESTONES M3) | Suite | Pass if |
+|---|---|---|---|
+| 1 | Extinction before stage 3 | autopilot | < 10% of seeds |
+| 2 | LUCA win rate | autopilot | 10–35% |
+| 3 | Mean `p` > 0.5 at tick 3,000 | autopilot | ≥ 80% of seeds |
+| 4 | Pump knockout (`init_q = 0`, `trait_mut_scale = 0`) | knockout | ≥ 95% extinct in stage 3 |
+| 5 | Error threshold (`init_r = 0`, `L_init = 40`) | errthresh | ≥ 80% error catastrophe |
+| 6 | Shelter the 50 highest-`q` cells whenever possible from tick 6,000 | shelter | win rate ≥ autopilot + 10 pp |
+
+Exploratory scans use 8 seeds and stop at tick 20,000 (`--set max_ticks=20000`); only 50-seed runs count for acceptance.
+
+---
+
+## 2026-10-07 — Starting point (defaults from SIM_MODEL §15)
+
+Seed 1, full run: TIMEOUT at 60,000. The valley crossing works (median `p` 0.8 → 0.0, `q` 0.1 → 1.0 after vent-off) but LUCA never qualifies: mean func_frac stays at 0.52–0.57 and median `L` at 14 (needs 0.9 and 16).
+
+**Diagnosis.** Non-viable children (func_frac < `functional_min_frac` = 0.5) are discarded, so every living cell has func_frac ≥ 0.5. Loci then decay to that floor: per-locus selection (~3–4% income per locus at `beta_locus` 0.03) is weaker than the per-locus error rate (`mu` ≈ 0.035 at `r` 0.3), and populations of ~350 let Muller's ratchet click. Two consequences:
+- LUCA's `min_func_frac` 0.9 is out of reach.
+- Target 5 is impossible as specified: error catastrophe needs mean func_frac < `err_cat_frac` = 0.5, which the floor rules out. `functional_min_frac` must sit below `err_cat_frac`.
+
+## Scan 1 — single levers (8 seeds, ≤ 20,000 ticks; partial, S1–S5 stopped early)
+
+| Variant | Final mean func_frac (autopilot) | Note |
+|---|---|---|
+| S1 `beta_locus` 0.1 | 0.56 (1 seed) | |
+| S2 `mu_max` 0.02 | 0.53–0.58 | 4/8 extinct: trait mutation scales with `mu`, so `q` evolved too slowly to cross before vent-off |
+| S3 `div_cost_fidelity` 0.1 | 0.54–0.56 | `r` stays ~0.2–0.4 |
+| S4 `back_mut_frac` 0.5 | 0.58–0.69 | |
+| S5 `beta_locus` 0.1 + `mu_max` 0.02 + `div_cost_fidelity` 0.2 | 0.56–0.70 | |
+| S6 = S5 + `functional_min_frac` 0.3 | 0.47–0.67 | 2/4 autopilot runs hit ERROR_CATASTROPHE |
+
+No single lever is enough; func_frac tracks the viability floor. Next: lower `mu_max` and raise `beta_locus` together, raise `trait_mut_scale` to keep trait evolution at pace, and drop the floor below `err_cat_frac`.
+
+## Baseline — defaults, 50 seeds, full length (`runs/tuning/00_baseline`)
+
+| Target | Value | Pass |
+|---|---|---|
+| 1 Extinct before stage 3 | 0% | ✅ |
+| 2 Win rate | 0% (98% TIMEOUT, 2% EXTINCTION) | ❌ |
+| 3 Mean `p` > 0.5 at 3,000 | 100% | ✅ |
+| 4 Knockout extinct in stage 3 | 100% | ✅ |
+| 5 Error-threshold control → err. catastrophe | 0% (100% TIMEOUT; median func_frac 0.52) | ❌ |
+| 6 Shelter gain | 0 pp | ❌ |
+
+## Scan 2 — joint levers, all with `functional_min_frac` 0.3 (8 seeds, ≤ 30,000 ticks)
+
+| Variant | Autopilot func_frac | Autopilot `L` | Autopilot `r` | Error-threshold control |
+|---|---|---|---|---|
+| T1 `mu_max` 0.01, `beta_locus` 0.1, `trait_mut_scale` 30 | 0.60–0.75 | 9–13 | 0.1–0.4 | 8/8 ERROR_CATASTROPHE |
+| T2 as T1 with `beta_locus` 0.2 | 0.60–0.85 | 10–15 | 0.3–0.7 | 8/8 |
+| T3 `mu_max` 0.015, `beta_locus` 0.1, `trait_mut_scale` 20 | 0.48–0.79 | 9–14 | 0.2–0.6 | 8/8 |
+| T4 = T1 + `back_mut_frac` 0.3 | 0.66–0.90 | 8–19 | 0.1–0.4 | 6/8 |
+| T5 = T1 + `len_mut_scale` 5 | 0.56–0.79 | 10–17 | 0.1–0.5 | 8/8 |
+
+All autopilot runs survived to 30,000 with `q` ≈ 1 and `p` ≈ 0; none met the LUCA criteria. Two open problems: (A) genome quality short of func_frac 0.9 and `L` 16; (B) every seed crosses the valley, so once (A) is solved the win rate would be near 100% and shelter would have nothing to rescue.
+
+## Scan 3 — genome quality (U) and bottleneck (V) on T2 + `div_cost_fidelity` 0.1 (8 seeds, ≤ 40,000 ticks)
+
+| Variant | Autopilot func_frac | Median `L` | `r` | Notes |
+|---|---|---|---|---|
+| U1 = T2 + `div_cost_fidelity` 0.1 | 0.65–0.85 | 11–21 | 0.25–0.75 | control 8/8 err. cat. |
+| U2 = U1 + `len_mut_scale` 4 | 0.69–0.90 | 10–24 | 0.47–0.94 | control 8/8 |
+| U3 = U1 + `mu_min` 0.0001 | 0.71–0.95 | 11–18 | 0.35–0.92 | control 8/8 |
+| U4 `mu_max` 0.008, `trait_mut_scale` 40, `len_mut_scale` 4 | 0.64–0.89 | 9–21 | 0.35–0.84 | control only 4/8 |
+| U5 = U2 with `beta_locus` 0.3 | 0.70–0.90 | 12–27 | 0.40–0.90 | control 8/8; first LUCA streak (seed 8) |
+| V1 = U1 + `wane_ticks` 1500 | 0.60–0.89 | 10–17 | | no extinctions |
+| V2 = U1 + `trait_mut_scale` 15 | 0.70–0.91 | 12–17 | | no extinctions |
+| V3 = U1 + `c_pump` 0.02 | 0.64–0.83 | 9–20 | | no extinctions |
+
+(A) is close: `len_mut_scale` 4 and cheap fidelity get `L` past 16 and `r` towards 0.9. (B) is untouched: no variant produced a single stage-3 extinction. Why: while leaky (`p` ≈ 0.8), the pump still nets about `k_pump·(1−p)·sub/(km_sub+sub)` ≈ 0.024 per unit `q` against `c_pump` 0.01, so `q` rises in every seed before vent-off. Next: raise `c_pump` so pumping roughly breaks even while leaky, putting the crossing inside the wane.
+
+## Scan 4 — pump cost on the U2 base (8 seeds, ≤ 40,000 ticks, autopilot + shelter)
+
+| Variant | Autopilot outcomes | Shelter outcomes | Mean `p` > 0.5 at 3,000 |
+|---|---|---|---|
+| W1 `c_pump` 0.03 | 8 TIMEOUT | 8 TIMEOUT | 62% |
+| W2 `c_pump` 0.04 | 8 TIMEOUT | 8 TIMEOUT | 62% |
+| W3 `c_pump` 0.025, `wane_ticks` 1500 | 8 TIMEOUT | 8 TIMEOUT | 38% |
+| W4 `c_pump` 0.03, `wane_ticks` 1500 | 8 TIMEOUT | 8 TIMEOUT | 62% |
+| W5 `c_pump` 0.035 | 1 WIN (tick 15,350), 7 TIMEOUT | 1 WIN, 7 TIMEOUT | 75% |
+
+First wins. Still no stage-3 extinctions. Trajectories show why: with `beta_locus` 0.2 the income multiplier `(1 + beta·n_func)` is ≈ 2.6, populations sit at `n_max` (3,000) from tick ~3,000, and the leaky pump payoff is amplified too (≈ 0.06 per unit `q`), so mean `q` is already 0.4–0.8 at vent-off. Pump cost must exceed the amplified payoff while leaky; `k_nat` may need to drop to keep stage-1/2 populations off the cap (which also slows runs and blunts selection).
+
+## Scan 5 — pump cost above the amplified leaky payoff (U2 base; 8 seeds, ≤ 40,000 ticks)
+
+| Variant | Autopilot WIN | Shelter WIN | Mean `p` > 0.5 at 3,000 | Stage-3 extinctions |
+|---|---|---|---|---|
+| X1 `c_pump` 0.06 | 2/8 | 0/8 | 88% | 0 |
+| X2 `c_pump` 0.08 | 2/8 | 1/8 | 100% | 0 |
+| X3 `c_pump` 0.06, `k_nat` 0.05 | 1/8 | 1/8 | 75% | 0 |
+| X4 `c_pump` 0.08, `k_nat` 0.05 | 4/8 | 4/8 | 100% | 0 |
+| X5 `c_pump` 0.10 | 5/8 | 5/8 | 100% | 0 |
+| X6 `c_pump` 0.07, `k_nat` 0.06 | 3/8 | 2/8 | 88% | 0 |
+
+Raising `c_pump` keeps mean `q` ≈ 0.2 until vent-off (target 3 now passes comfortably), and LUCA is reachable (wins at ticks 16,000–40,000; the rest TIMEOUT with func_frac 0.7–0.9). But every seed still survives stage 3, so wins vs non-wins are decided by genome quality, which shelter can't affect (gain −25 to 0 pp). Trajectories show why: after vent-off, the alkalinity already in the water decays slowly (`alk_decay` 0.0005, half-life ~1,400 ticks), so leaky cells keep a fading gradient for ~2,000 more ticks; populations fall to 220–440 and recover as `q` rises 0.2 → 1.0 and `p` falls. The bottleneck needs to be sharper: shorter wane and/or faster ALK decay (the latter changes warm-up, so those variants use recompiled params).
+
+## Scan 6 — sharper bottleneck on the X5 base (8 seeds, ≤ 40,000 ticks)
+
+`alk_decay` changes the warm-up, so Y3–Y6 use params recompiled with `tools/build_params.py --set alk_decay=…`. Faster decay also narrows the stage-1 habitable band (sites with `G_nat` ≥ 0.6: 1,470 at 0.0005, 412 at 0.002, 256 at 0.004).
+
+| Variant | Autopilot W / X / T | Shelter W / X / T | Shelter gain |
+|---|---|---|---|
+| Y1 `wane_ticks` 1500 | 6 / 0 / 2 | 4 / 0 / 4 | −25 pp |
+| Y2 `wane_ticks` 1000 | 5 / 0 / 3 | 3 / 0 / 5 | −25 pp |
+| Y3 `alk_decay` 0.002 | 5 / 0 / 3 | 5 / 1 / 2 | 0 |
+| Y4 `alk_decay` 0.002, `wane_ticks` 1500 | 2 / 1 / 5 | 5 / 2 / 1 | +37.5 pp |
+| Y5 `alk_decay` 0.004 | 1 / 2 / 5 | 1 / 1 / 6 | 0 |
+| Y6 `alk_decay` 0.004, `wane_ticks` 1500 | 1 / 2 / 5 | 2 / 2 / 4 | +12.5 pp |
+
+(W = WIN, X = EXTINCTION in stage 3, T = TIMEOUT.) Faster ALK decay produces the first stage-3 extinctions; a shorter wane alone doesn't. Non-winning survivors keep lengthening their genomes (median `L` 28–43) until func_frac falls to 0.7–0.85 and stalls — an error-threshold failure that caps P(win | survive). With 8 seeds the shelter gain is noise (SE ≈ 20 pp); shelter can only add wins by rescuing extinctions, so it needs more extinctions, a higher P(win | survive) and a stronger shelter effect.
+
+## Scan 7 — length restraint + stronger shelter (12 seeds, full length to 60,000)
+
+Base: X5 overrides. "Strong shelter" = `shelter_mortality_mult` 0.1, `shelter_cost_mult` 0.5.
+
+| Variant | Params file | Autopilot W / X / T | Shelter W / X / T | Win rate | Shelter gain |
+|---|---|---|---|---|---|
+| Z1 `wane_ticks` 1500, `c_locus` 0.002 | ALK 0.004 | 3 / 9 / 0 | 4 / 8 / 0 | 25% | +8 pp |
+| Z2 `c_locus` 0.002, strong shelter | ALK 0.004 | 5 / 7 / 0 | 6 / 5 / 1 | 42% | +8 pp |
+| Z3 `wane_ticks` 1500, `c_locus` 0.002, strong shelter | ALK 0.004 | 3 / 9 / 0 | 4 / 6 / 2 | 25% | +8 pp |
+| Z4 `c_locus` 0.004, strong shelter | ALK 0.004 | 0 / 12 / 0 | 1 / 11 / 0 | 0% | +8 pp |
+| Z5 `wane_ticks` 1500, `c_locus` 0.002, strong shelter | ALK 0.002 | 7 / 4 / 1 | 7 / 2 / 3 | 58% | 0 |
+| Z6 `wane_ticks` 1000, `c_locus` 0.002, strong shelter | ALK 0.004 | 3 / 9 / 0 | 3 / 7 / 2 | 25% | 0 |
+
+`c_locus` 0.002 ends the genome-length runaway: survivors now almost always win (wins at ticks 13,000–57,000). Win rate ≈ survival rate, 25% in Z1/Z3/Z6. Shelter cuts extinctions a little but rescued seeds sometimes TIMEOUT. With a 50-seed SE of ~9 pp on the difference, target 6 needs a true effect near 20 pp, i.e. shelter must rescue about a third of would-be extinctions. Next: continuous shelter (`shelter_duration` = cooldown 500) and stronger cost relief.

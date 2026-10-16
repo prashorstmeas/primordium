@@ -1,0 +1,9 @@
+.godot/
+sim/.venv/
+runs/
+build/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.ipynb_checkpoints/

@@ -1,0 +1,55 @@
+# TASKS — Primordium MVP build
+
+Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`.
+
+## M0 — Scaffold
+- [x] Repo layout, .gitignore, Makefile (Godot 4.7 check)
+- [x] sim/pyproject.toml + empty modules that import
+- [x] Godot project (gl_compatibility, 1280×720, canvas_items, ui/main.tscn)
+- [x] params.json with every §15 key; build_params.py (schema, compiled format, stub warm-up)
+- [x] run_tests.gd runner
+- [x] Accept: `make setup && make params && make test` on a clean clone
+
+## M1 — Bit-exact primitives
+- [x] rng.py / rng.gd: seed, next_u32, uniform, randint, irwin_hall, get/set_state
+- [x] Float hex/base64 helpers (state.py / state.gd)
+- [x] make_golden.py → golden/rng.json + golden/floats.json; test_rng.gd exact compare
+- [x] Python statistical tests (uniform mean, Irwin–Hall moments, randint range)
+- [x] Fix: rng.gd `_init` called global `seed()` instead of the method (state stayed all-zero)
+- [x] Accept: `make parity` 4 seeds × 1,000 exact; 1,000 doubles (neg, subnormal, ±0) round-trip
+## M2 — Python reference simulation
+- [x] world.py: schedule, boundaries, diffusion, reactions, real warm-up
+- [x] cells.py, metabolism.py, mutation.py (draw order §7)
+- [x] phylogeny.py: nodes, prune, MRCA, Newick
+- [x] events.py: four events, validation, cooldowns, relocation offsets
+- [x] stats.py: check rows, endings
+- [x] state.py: state_bytes, state_hash, dump_state
+- [x] sim.py: Sim.new / step / queue_event / outputs
+- [x] cli.py: run, sweep
+- [x] Tests: conservation, boundaries, determinism, mutation rate, draw order, phylogeny, events, offsets
+- [x] SIM_MODEL.md: record every ambiguity resolved in code
+- [x] Accept: make test-py (45 pass); 20,000 ticks in 91 s; full 60,000-tick make run ~200 s; Newick parses
+## M3 — Tuning (Python only)
+- [x] Tuning harness `primordium_sim.tuning` (4 suites, 6 targets, resumable)
+- [x] Notebook `sim/notebooks/01_tuning.ipynb` (reads harness output)
+- [x] docs/TUNING_LOG.md started; baseline (50 seeds) logged
+- [x] Target 5 unreachable at defaults (viability floor = err_cat_frac); fixed via functional_min_frac 0.3
+- [ ] Genome quality: func_frac ≥ 0.9 and L ≥ 16 reachable
+- [ ] Stage-3 bottleneck so win rate 10–35% and shelter matters
+- [ ] Write candidate to params.json, make params, 50-seed acceptance run
+- [ ] Execute notebook against final run; update SIM_MODEL §15 defaults note
+## M4 — Godot port + parity + bench
+## M5 — Playable game
+## M6 — Save/load + Windows build
+
+## Found along the way
+- WSL restarted twice during long sweeps (07/10/2026), killing detached runs. Harness now resumes from partial.jsonl.
+- Python 3.12's `sum()` is Neumaier-compensated; state-affecting sums must be explicit loops (ARCHITECTURE §3 rule 8).
+- Godot 4.7.2 `minf`/`maxf` return −0.0 on ±0 ties in either order; core code writes min/max as comparisons (§3 rule 4).
+- Default params, seed 1: func_frac drifts to ~0.56 by tick 4,000, close to err_cat_frac 0.5 (M3 tuning input).
+- R isn't installed in WSL; Newick validity is checked by a Python parser test instead of ape::read.tree.
+- Godot 4.7.2 parses the literal `2.2250738585072014e-308` as `0.0`. Real evidence for ARCHITECTURE §3 rule 5 (no decimal literals in core).
+- Godot's `+ × ÷ sqrt` match numpy bit-for-bit on 1,000 pairs, including subnormals (floats.json).
+- Godot pinned at 4.7.2 (Eric's choice, 06/10/2026); REQUIREMENTS.md updated.
+- `make test-godot` runs a headless `--import` first so a clean clone has `.godot/`.
+- run_tests.gd uses a Logger (Godot ≥ 4.5) so script errors fail the test instead of passing silently.
