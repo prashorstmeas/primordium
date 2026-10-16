@@ -260,7 +260,7 @@ Dead or unknown `cell_ids` are ignored, and duplicates count once. An event with
 
 ## 15. Parameters (`game/data/params.json`, defaults)
 
-These are starting values. M3 tunes them, and the final values go in `docs/TUNING_LOG.md`.
+Values are the M3-tuned defaults (17/10/2026). The original values and the evidence for each change are in `docs/TUNING_LOG.md`.
 
 | Group | Key | Default | Meaning |
 |---|---|---|---|
@@ -274,12 +274,12 @@ These are starting values. M3 tunes them, and the final values go in `docs/TUNIN
 | | `h2_vent`, `h2_seep` | 0.6, 0.4 | H₂ at vent / floor seep |
 | | `co2_ocean` | 1.0 | CO₂ at ocean boundary |
 | | `alk_vent`, `heat_vent` | 1.0, 1.0 | vent outputs at v = 1 |
-| | `alk_decay`, `heat_loss`, `org_decay` | 0.0005, 0.001, 0.002 | interior sinks |
+| | `alk_decay`, `heat_loss`, `org_decay` | 0.004, 0.001, 0.002 | interior sinks |
 | | `k_abio` | 0.002 | abiotic organics synthesis |
 | | `heat_cap` | 1.5 | heat ceiling under stress |
 | schedule | `stage1_end`, `stage2_end` | 3000, 8000 | stage boundaries |
 | | `flicker_period`, `flicker_amp` | 400, 0.4 | stage-2 square wave |
-| | `wane_ticks` | 3000 | stage-3 linear decline |
+| | `wane_ticks` | 1500 | stage-3 linear decline |
 | | `max_ticks` | 60000 | timeout |
 | cells | `n_init`, `n_max`, `k_per_site` | 100, 3000, 3 | population |
 | | `seed_gnat_min` | 0.6 | initial placement threshold |
@@ -289,25 +289,25 @@ These are starting values. M3 tunes them, and the final values go in `docs/TUNIN
 | | `s_min`, `s_max` | 1.5, 4.0 | division size range |
 | energy | `k_nat`, `k_pump`, `k_org` | 0.08, 0.20, 0.05 | income rates |
 | | `km_sub`, `km_org`, `c_sub` | 0.2, 0.3, 0.02 | Monod constants, substrate per energy |
-| | `beta_locus` | 0.03 | income bonus per functional locus |
-| | `c_base`, `c_leak`, `c_pump` | 0.010, 0.020, 0.010 | upkeep |
-| | `c_heat`, `c_locus`, `c_move` | 0.05, 0.0005, 0.004 | upkeep |
+| | `beta_locus` | 0.2 | income bonus per functional locus |
+| | `c_base`, `c_leak`, `c_pump` | 0.010, 0.020, 0.10 | upkeep |
+| | `c_heat`, `c_locus`, `c_move` | 0.05, 0.002, 0.004 | upkeep |
 | | `e_reserve`, `growth_eff` | 1.0, 0.5 | storage, conversion |
-| | `div_cost_base`, `div_cost_fidelity` | 0.3, 0.5 | division cost |
+| | `div_cost_base`, `div_cost_fidelity` | 0.3, 0.1 | division cost |
 | | `m_min` | 0.3 | starvation mass |
 | | `d0`, `d_crowd` | 0.0005, 0.01 | hazard |
 | | `move_prob` | 0.2 | max move chance per tick |
-| mutation | `mu_max`, `mu_min` | 0.05, 0.0005 | per-locus error at r = 0 / 1 |
+| mutation | `mu_max`, `mu_min` | 0.01, 0.0005 | per-locus error at r = 0 / 1 |
 | | `back_mut_frac` | 0.1 | repair relative to break |
-| | `len_mut_scale`, `trait_mut_scale` | 2.0, 10.0 | rates relative to mu |
+| | `len_mut_scale`, `trait_mut_scale` | 4.0, 30.0 | rates relative to mu |
 | | `sigma_trait` | 0.05 | trait step size |
-| | `functional_min_frac` | 0.5 | offspring viability |
+| | `functional_min_frac` | 0.3 | offspring viability; must sit below `err_cat_frac` or error catastrophe is unreachable |
 | checks | `check_interval`, `prune_interval` | 50, 1000 | cadence |
 | | `min_pop`, `max_p`, `min_q`, `min_L`, `min_func_frac` | 200, 0.2, 0.6, 16, 0.9 | LUCA criteria |
 | | `luca_generations` | 100 | streak length |
 | | `err_cat_frac`, `err_cat_checks` | 0.5, 20 | error catastrophe |
 | player | `shelter_cooldown`, `shelter_duration` | 500, 300 | |
-| | `shelter_mortality_mult`, `shelter_cost_mult` | 0.25, 0.8 | |
+| | `shelter_mortality_mult`, `shelter_cost_mult` | 0.1, 0.5 | |
 | | `relocate_cooldown`, `relocate_max` | 800, 50 | |
 | | `stress_cooldown`, `stress_duration` | 600, 200 | |
 | | `stress_radius`, `stress_heat_rate` | 6, 0.05 | |

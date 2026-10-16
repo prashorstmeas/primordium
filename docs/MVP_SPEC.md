@@ -47,7 +47,7 @@ A session lasts roughly 15–30 minutes at mixed speeds.
 |---|---|---|---|
 | 1 Warm vent | 0 – 3,000 | Vent output steady. | Learn the world; leaky cells harvesting the natural gradient dominate near the vent–ocean interface. |
 | 2 Flicker | 3,000 – 8,000 | Vent alkalinity and heat alternate high/low every 200 ticks. | Variability rewards generalists and spreads lineages; pumps start paying off. |
-| 3 Waning | 8,000 – 11,000, then off | Vent alkalinity and heat fall linearly to zero; a weak H₂ seep remains. | The natural proton gradient disappears. Only lineages with tight membranes and their own pumps survive. |
+| 3 Waning | 8,000 – 9,500, then off | Vent alkalinity and heat fall linearly to zero; a weak H₂ seep remains. | The natural proton gradient disappears. Only lineages with tight membranes and their own pumps survive. |
 
 A banner announces each stage. A vent-strength gauge is always visible.
 
@@ -57,7 +57,7 @@ All actions become **events** in the event log (see `ARCHITECTURE.md` §6), are 
 
 | Action | Input | Effect | Cooldown |
 |---|---|---|---|
-| **Shelter** | Brush-select cells → Shelter | Selected cells: mortality × 0.25, costs × 0.8, for 300 ticks. | 500 ticks |
+| **Shelter** | Brush-select cells → Shelter | Selected cells: mortality × 0.1, costs × 0.5, for 300 ticks. | 500 ticks |
 | **Relocate** | Select ≤ 50 cells → click target | Moves them around the target site (a founder event). | 800 ticks |
 | **Heat stress** | Click a site | Raises heat in a radius-6 disc for 200 ticks: selection against heat-intolerant cells there. | 600 ticks |
 | **Name clade** | Select cells → Name | Names their most recent common ancestor; colours its descendants; protects it from pruning. Max 8. | none |
@@ -87,7 +87,7 @@ Each card has a title, two or three short paragraphs, the run's key graph (popul
 - **LUCA.** Every living thing today shares an ancestor that used chemiosmosis, pumping ions across a membrane to make energy. One hypothesis (Lane, Martin, Sojo and colleagues) is that early cells at alkaline vents were leaky and fed on a natural proton gradient. Leaving the vent required tighter membranes and their own pumps. Recent estimates place LUCA around 4.2 billion years ago (Moody et al., 2024). Then show the player's LUCA node.
 - **Extinction.** Most lineages that ever lived went extinct. Dependence on one energy source is a trap when the environment changes.
 - **Error catastrophe.** Eigen's error threshold: the longest genome a lineage can maintain shrinks as the per-site copying error rate grows. Fidelity costs energy but makes complexity possible.
-- **Timeout.** Neutral. Suggest trying shelter or relocation earlier.
+- **Timeout.** Neutral. Suggest trying shelter or relocation earlier. Add one line on the cost of protection: shelter saves lineages, but over-protected lineages stop purging broken genes (selection that can't see genome quality can't improve it).
 
 ## 9. Screen layout (1280 × 720 base, stretch mode `canvas_items`)
 
