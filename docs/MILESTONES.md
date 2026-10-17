@@ -112,11 +112,14 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 - Controls (§10), brush selection, inspect panel, four actions → events.
 - Onboarding cards; ending cards with explainer text (§8) and the run graph.
 - Export to `user://runs/...` (§8) plus an "Open folder" button.
+- Run variety (§12): prediction bets with payouts on the ending card; the "History without you" twin on a worker thread with side-by-side outcomes and curves; mutator presets in `game/data/mutators.json` with a new-run picker, stored in the save header.
+- `test_variety.gd`: bet payout on a scripted run matches a hand-checked value; the twin of a run with events equals a fresh no-event run (same final hash); a mutator's overrides survive save → load (same final hash).
 - `test_replay.gd`: a scripted UI-free session (events at fixed ticks) is run, saved, replayed from the log, and the final `state_hash` must match.
 
 **Accept**
 - `make test` passes, including replay.
-- Manual checklist (Eric): play one full run at mixed speeds. All four actions work and respect cooldowns. Each ending can be reached using params overrides from M3. Overlays read correctly. Named clades show in `tree.nwk` opened in R.
+- Manual checklist (Eric): play one full run at mixed speeds. All four actions work and respect cooldowns. Each ending can be reached using params overrides from M3. Overlays read correctly. Named clades show in `tree.nwk` opened in R. Bets, the twin comparison and at least two mutators show correctly on an ending card.
+- Each mutator preset: a 16-seed Python sweep (M3 harness) gives a win rate above 0 and below the default; results logged in `TUNING_LOG.md`.
 
 ---
 

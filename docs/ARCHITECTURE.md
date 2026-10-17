@@ -86,7 +86,7 @@ The UI reads `Sim` state but never writes to it except through `queue_event`.
 Applies to `sim/src/primordium_sim/` and `game/sim/`:
 
 1. Use the simulation RNG only (§4.1). No `random`, `numpy.random`, `randf`, `randi` or `RandomNumberGenerator`.
-2. No wall-clock time, frame delta or threading inside the core.
+2. No wall-clock time, frame delta or threading inside the core. A whole `Sim` instance may run on a worker thread (e.g. the "History without you" twin, MVP_SPEC §12.2) as long as nothing else touches it there; each instance stays single-threaded.
 3. Binary64 everywhere. No float32 types (`Vector2`, `Color`, `PackedFloat32Array`) in the core.
 4. No `exp`, `log`, `pow`, trigonometric or hyperbolic functions. `sqrt`, `min`, `max`, `floor` and `+ − × ÷` are correctly rounded and allowed. Write `min`/`max` out as comparisons with Python's tie rule (`min(a, b) = b if b < a else a`); Godot 4.7.2's `minf`/`maxf` return −0.0 on a ±0 tie in either order, so don't use them in the core.
 5. Float literals in code must be exactly representable (integers, powers of two such as `0.5`). Every other constant comes from compiled params, because decimal parsing can differ between Python and Godot.
@@ -182,6 +182,7 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
   "format": 1,
   "seed": 42,
   "params_sha256": "<sha256 of params.compiled.json>",
+  "mutators": ["fast_collapse"],
   "events": [
     {"t": 1200, "type": "SHELTER",    "cell_ids": [5, 9, 12]},
     {"t": 2410, "type": "RELOCATE",   "cell_ids": [33, 40], "x": 10, "y": 50},
@@ -192,6 +193,7 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
 ```
 
 - The log holds every event the player *issued*, including ones the sim rejects. Replay revalidates, so rejections reproduce.
+- `mutators` lists the active mutator ids (MVP_SPEC §12.3), in the order chosen; load applies their overrides from `game/data/mutators.json` before `Sim.new`. Missing or empty means none.
 - **Load** = `Sim.new(params, seed)`, then step with events re-queued at their `t` until reaching the saved tick (headless at Max speed behind a progress bar).
 - **Replay check** = the final `state_hash` must equal the one stored in the save's sidecar `*.hash` file.
 
