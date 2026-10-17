@@ -12,6 +12,7 @@ The full game spans the Big Bang to galactic expansion, with evolution — varia
 **In scope**
 
 - One 2D world: a 64 × 64 vent chamber (ocean at the top, vent at the bottom).
+- Run variety (§12): prediction bets on named clades, a "History without you" twin run, and mutator presets.
 - Diffusing chemical fields: H₂, CO₂, alkalinity (pH proxy), heat, organics.
 - Individual-based protocells with heritable traits and a mutable genome; real mutation, selection and drift.
 - Three environmental stages ending with the vent's alkaline output shutting off.
@@ -89,6 +90,8 @@ Each card has a title, two or three short paragraphs, the run's key graph (popul
 - **Error catastrophe.** Eigen's error threshold: the longest genome a lineage can maintain shrinks as the per-site copying error rate grows. Fidelity costs energy but makes complexity possible.
 - **Timeout.** Neutral. Suggest trying shelter or relocation earlier. Add one line on the cost of protection: shelter saves lineages, but over-protected lineages stop purging broken genes (selection that can't see genome quality can't improve it).
 
+Every ending card also shows the **prediction score** (§12.1) and the **"History without you"** comparison (§12.2).
+
 ## 9. Screen layout (1280 × 720 base, stretch mode `canvas_items`)
 
 ```
@@ -129,3 +132,42 @@ Each card has a title, two or three short paragraphs, the run's key graph (popul
 3. Skilled play (shelter pumpers before stage 3, relocate founders) noticeably raises the win rate.
 4. The run is fully reproducible: replaying a saved event log gives the identical ending and final state hash.
 5. Exported `tree.nwk` opens in R (`ape::read.tree`) and the player's named clades are visible as internal labels.
+
+## 12. Run variety (added 17/10/2026)
+
+Three mechanics that give each run a goal beyond survival, a payoff at the end, and replay variety. None changes the simulation model: they are scoring, presentation and parameter presets, so parity is unaffected.
+
+### 12.1 Name as a prediction bet
+
+"Name clade" (§6) also places a **bet** that the named lineage will take over.
+
+- When a NAME_CLADE event is accepted, record the bet: the named node, the tick, and the clade's **share at naming** = living cells descended from the named node ÷ living cells.
+- At the ending (any except Extinction), a bet **pays** if the named clade's descendants make up ≥ 50% of living cells. Payout = `round(100 × (1 − share at naming))`: picking a small lineage that later dominates scores most; naming the whole population scores nothing.
+- Renaming a node replaces its bet. Max 8 bets (the existing `max_named_clades`).
+- The ending card lists each bet (name, tick, share at naming, final share, payout) and the total.
+- Bets are derived from the sim state at the event tick, so they reproduce exactly on replay. They live outside the core (no state-hash change).
+
+### 12.2 "History without you"
+
+Each run also simulates a **twin**: the same seed and params with an empty event log.
+
+- The twin runs as a separate `Sim` instance on a background worker, started with the main run, never ahead of the main run's tick, and stopped at the main run's end tick (ARCHITECTURE §3 rule 2 allows this; each `Sim` remains single-threaded).
+- The ending card shows both outcomes side by side ("With you: LUCA at tick 21,400 · Without you: extinct at tick 9,350"), plus the two population curves on the run graph.
+- If the player issued no accepted events, the card says so instead ("You let evolution run alone").
+- If the twin hasn't caught up when the run ends, the card shows a progress bar and fills in when it finishes.
+
+### 12.3 Mutators
+
+Optional modifiers chosen on the new-run screen, stacked like difficulty levels. Each is a **params override preset** in `game/data/mutators.json` (keys that don't affect the warm-up, applied with `with_values`), or a UI rule.
+
+| Mutator | Effect |
+|---|---|
+| Fast collapse | `wane_ticks` 800 (default 1,500) |
+| Sloppy copiers | `mu_max` 0.015 (default 0.01) |
+| Crowded vent | `k_per_site` 2 (default 3) |
+| Lean times | `beta_locus` 0.15 (default 0.2) |
+| No shelter | Shelter action disabled (UI rule) |
+
+- Active mutators are stored in the save header (ARCHITECTURE §6) so a replay applies the same overrides.
+- The ending card lists the active mutators. Exact values are tuning choices: before release, each preset gets a short Python sweep (M3 harness) to confirm the win rate stays above 0 and below the default.
+

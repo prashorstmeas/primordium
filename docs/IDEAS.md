@@ -30,3 +30,21 @@ The MVP player is "the environment's hand, not a sculptor" (pure selection). If 
 **Low relevance, noted for completeness:** Buckley et al. 2024 (*Entropy* 26:765), "natural induction": adaptation without selection in relaxing physical networks. At most flavour for a pre-biotic chemistry stage.
 
 **Not confirmed in this pass (not cited):** "Darwin's agential materials" (Levin 2023) and "The computational boundary of a self" (Levin 2019). Both are likely relevant; check before using.
+
+## Game mechanics for variety and fun (17/10/2026)
+
+Brainstormed after M4. **Promoted to M5** (MVP_SPEC §12): name as a prediction bet, "History without you", mutators. The rest stay parked here.
+
+### No model change
+- **Daily seed and shareable runs.** Everyone plays the same seed each day; compare LUCA quality, finish tick and action count. A save is just the event log, so runs can be shared and watched back. Needs a date → seed rule and, for sharing beyond local files, somewhere to post logs.
+- **Score beyond win/loss.** Points for a fast LUCA, few interventions ("minimal hand") and LUCA trait quality; achievements such as "win without shelter" or "rescue a clade from 10 cells". All readable from `summary.json` and the stats history.
+- **Field guide.** A codex of trait archetypes the player has seen (leaky harvester, early pumper, high-fidelity long genome), unlocked by inspecting cells.
+
+### Parameters only
+- **Vent maps.** Ship a few precompiled worlds with different mineral layouts (`world_seed`), vent widths and flicker periods. Each needs its own warm-up at build time and a re-check of parity and the M3 targets.
+
+### Model changes (need Eric's approval: spec, both implementations, goldens, parity)
+- **Mutagen pulse.** A fifth action raising the mutation rate in a disc for N ticks. Real risk/reward: faster adaptation versus the error threshold. Changes `mu` only, so no new RNG draws.
+- **Environmental surprises.** Seep bursts or cold snaps drawn from the sim RNG; adds draws, so the draw-order spec changes.
+- **Influence budget instead of cooldowns.** Earn points by keeping diversity high and spend them on actions; adds resource management. Cooldown state in the hash changes.
+- **Parasites** (Red Queen dynamics) and **horizontal gene transfer**: larger systems, best tied to a later scale.
