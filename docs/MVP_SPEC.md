@@ -163,9 +163,9 @@ Optional modifiers chosen on the new-run screen, stacked like difficulty levels.
 | Mutator | Effect |
 |---|---|
 | Fast collapse | `wane_ticks` 800 (default 1,500) |
-| Sloppy copiers | `mu_max` 0.015 (default 0.01) |
+| Sloppy copiers | `mu_max` 0.02 with `trait_mut_scale` 15 (defaults 0.01, 30), so trait drift (`mu × trait_mut_scale` = 0.3) is unchanged |
 | Crowded vent | `k_per_site` 2 (default 3) |
-| Lean times | `beta_locus` 0.15 (default 0.2) |
+| Lean times | `beta_locus` 0.17 (default 0.2) |
 | No shelter | Shelter action disabled (UI rule) |
 
 - Active mutators are stored in the save header (ARCHITECTURE §6) so a replay applies the same overrides.

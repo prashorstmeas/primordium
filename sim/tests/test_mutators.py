@@ -14,7 +14,7 @@ def test_shipped_mutators_load_and_differ_from_defaults(default_params):
         for k, v in m["overrides"].items():
             assert v != default_params.values[k]
     assert table["no_shelter"]["disable"] == ["SHELTER"]
-    assert P.mutator_overrides(["fast_collapse", "lean_times"]) == {"wane_ticks": 800, "beta_locus": 0.15}
+    assert P.mutator_overrides(["fast_collapse", "lean_times"]) == {"wane_ticks": 800, "beta_locus": 0.17}
 
 
 def test_compiled_mutators_are_current():

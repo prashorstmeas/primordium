@@ -1,6 +1,6 @@
 {
  "format": 1,
- "source_sha256": "619c2d80156910187bc0b2a545c76afed5031942f899a06a751dac6afdbe6d14",
+ "source_sha256": "942af378fc762322f7a51e95e8734db342f6f4c1786b2c661080670c2df2bfe6",
  "mutators": [
   {
    "id": "fast_collapse",
@@ -15,10 +15,11 @@
   {
    "id": "sloppy_copiers",
    "name": "Sloppy copiers",
-   "description": "Copying errors are 50% more likely without fidelity.",
+   "description": "Copying errors are twice as likely without fidelity; traits drift at the usual pace.",
    "ints": {},
    "floats": {
-    "mu_max": "b81e85eb51b88e3f"
+    "mu_max": "7b14ae47e17a943f",
+    "trait_mut_scale": "0000000000002e40"
    },
    "disable": []
   },
@@ -35,10 +36,10 @@
   {
    "id": "lean_times",
    "name": "Lean times",
-   "description": "Working genes pay less: income bonus 0.15 per locus, not 0.2.",
+   "description": "Working genes pay less: income bonus 0.17 per locus, not 0.2.",
    "ints": {},
    "floats": {
-    "beta_locus": "333333333333c33f"
+    "beta_locus": "c3f5285c8fc2c53f"
    },
    "disable": []
   },
