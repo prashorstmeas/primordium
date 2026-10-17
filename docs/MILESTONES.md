@@ -68,7 +68,7 @@ MVP = M0–M6. M7 is a stretch goal.
 
 ---
 
-## - [ ] M3 — Tune and validate the model (Python only)
+## - [x] M3 — 2026-10-17 — All 6 targets pass on 50 seeds (win 34%, shelter +18 pp, knockout 100%, error control 100%); params-only, see TUNING_LOG
 
 **Read:** `SIM_MODEL.md` §8 (design intent), §15; `MVP_SPEC.md` §5, §11.
 

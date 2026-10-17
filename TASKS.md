@@ -44,14 +44,16 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] docs/IDEAS.md: Levin ideas parked
 - [x] Acceptance run 10: 5/6 pass; target 5 failed (control evolves r, func_frac floor ~0.51)
 - [x] err_cat_frac 0.6 from exact threshold replay (control 100%, autopilot unchanged)
-- [ ] Acceptance run 11 with final params (runs/tuning/11_acceptance)
-- [ ] Notebook against final run (no nbclient: run cells headless as a script)
-- [ ] Tick M3, open PR m3-tuning → main
+- [x] Acceptance run 11 with final params: 6/6 pass
+- [x] Notebook against final run (cells run headless as a script; outputs not saved, no nbclient)
+- [x] Tick M3, open PR m3-tuning → main
 ## M4 — Godot port + parity + bench
 ## M5 — Playable game
 ## M6 — Save/load + Windows build
 
 ## Found along the way
+- M3 win rate 34% is 1 pp under the 35% ceiling; first lever if it drifts up is shelter strength, not core params.
+- Error-threshold control escapes by evolving r when fidelity is cheap; err_cat_frac 0.6 catches it (exact replay, ending-only param).
 - GitHub repo prashorstmeas/primordium (private) created 17/10/2026; one branch + PR per milestone.
 - Scan 8: continuous shelter prevents every stage-3 extinction, but rescued and even autopilot-winning seeds then TIMEOUT. q clamps at 1.0, so the policy's cell_id tie-break re-shelters the same oldest cells forever.
 - WSL restarted twice during long sweeps (07/10/2026), killing detached runs. Harness now resumes from partial.jsonl.

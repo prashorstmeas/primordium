@@ -188,3 +188,38 @@ Target 5 fails because the control escapes: with cheap fidelity (`div_cost_fidel
 | 0.70 | 20 | 100% | 15 / 24 / 1 / 10 | 22 / 16 / 1 / 11 | +14 |
 
 Chosen: `err_cat_frac` 0.6 (100% control, 1 of 100 normal-play runs reclassified). Run 11 repeats the full 50-seed acceptance with this value in `params.json`.
+
+## Acceptance run 11 — final params, 50 seeds (`runs/tuning/11_acceptance`) ✅
+
+`params.compiled.json` sha256 `b3219284…7ab6e`; shelter tie-break youngest; wall time 15.5 min on 30 workers.
+
+| Target | Value | Pass |
+|---|---|---|
+| 1 Extinct before stage 3 | 0% | ✅ |
+| 2 Win rate | 34% (W 17 / X 29 / T 4) | ✅ |
+| 3 Mean `p` > 0.5 at 3,000 | 100% | ✅ |
+| 4 Knockout extinct in stage 3 | 100% | ✅ |
+| 5 Error-threshold control → err. catastrophe | 100% | ✅ |
+| 6 Shelter gain | +18 pp (shelter W 26 / X 19 / T 4 / E 1) | ✅ |
+
+Outcomes match the run-10 threshold replay exactly. Notebook `01_tuning.ipynb` reads `runs/tuning/final` → `11_acceptance`. To reproduce: `cd sim && uv run python -m primordium_sim.tuning --seeds 1:50 --jobs 30 --out ../runs/tuning/11_acceptance`.
+
+**Caveats for M4/M5.** The win rate sits 1 pp under the 35% ceiling (50-seed SE ≈ 7 pp), so treat it as "upper end of range". Winners are the seeds whose mean `q` rises during stage 2; losers are still leaky (`p` ≈ 0.9) at vent-off, which is the intended valley-crossing story.
+
+### Final changes from the SIM_MODEL §15 starting values
+
+| Key | Start | Final |
+|---|---|---|
+| `alk_decay` | 0.0005 | 0.004 |
+| `wane_ticks` | 3000 | 1500 |
+| `beta_locus` | 0.03 | 0.2 |
+| `c_pump` | 0.010 | 0.10 |
+| `c_locus` | 0.0005 | 0.002 |
+| `div_cost_fidelity` | 0.5 | 0.1 |
+| `mu_max` | 0.05 | 0.01 |
+| `len_mut_scale` | 2.0 | 4.0 |
+| `trait_mut_scale` | 10.0 | 30.0 |
+| `functional_min_frac` | 0.5 | 0.3 |
+| `err_cat_frac` | 0.5 | 0.6 |
+| `shelter_mortality_mult` | 0.25 | 0.1 |
+| `shelter_cost_mult` | 0.8 | 0.5 |
