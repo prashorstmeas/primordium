@@ -13,6 +13,8 @@ Every parameter change made while tuning, with the numbers that motivated it. Pa
 | 5 | Error threshold (`init_r = 0`, `L_init = 40`) | errthresh | ≥ 80% error catastrophe |
 | 6 | Shelter the 50 highest-`q` cells whenever possible from tick 6,000 | shelter | win rate ≥ autopilot + 10 pp |
 
+Target 6 policy detail: `q` clamps at 1.0, so after the crossing most cells tie on `q`. Ties go to the **youngest** cells (highest `cell_id`); approved by Eric on 17/10/2026 after scan 8 showed the oldest-first tie-break re-shelters the same near-immortal ancestral cells indefinitely. Scans 1–8 used oldest-first.
+
 Exploratory scans use 8 seeds and stop at tick 20,000 (`--set max_ticks=20000`); only 50-seed runs count for acceptance.
 
 ---
@@ -130,3 +132,94 @@ Base: X5 overrides. "Strong shelter" = `shelter_mortality_mult` 0.1, `shelter_co
 | Z6 `wane_ticks` 1000, `c_locus` 0.002, strong shelter | ALK 0.004 | 3 / 9 / 0 | 3 / 7 / 2 | 25% | 0 |
 
 `c_locus` 0.002 ends the genome-length runaway: survivors now almost always win (wins at ticks 13,000–57,000). Win rate ≈ survival rate, 25% in Z1/Z3/Z6. Shelter cuts extinctions a little but rescued seeds sometimes TIMEOUT. With a 50-seed SE of ~9 pp on the difference, target 6 needs a true effect near 20 pp, i.e. shelter must rescue about a third of would-be extinctions. Next: continuous shelter (`shelter_duration` = cooldown 500) and stronger cost relief.
+
+## Scan 8 — continuous shelter, oldest-first tie-break (16 seeds, full length)
+
+Base: X5 overrides + `c_locus` 0.002, ALK 0.004 params. Shelter variants use `shelter_duration` 500 (= cooldown, so shelter is continuous).
+
+| Variant | Autopilot W / X / T | Shelter W / X / T / E | Win rate | Shelter gain |
+|---|---|---|---|---|
+| S1 `wane_ticks` 1500, mort 0.1, cost 0.5 | 3 / 13 / 0 | 4 / 0 / 12 / 0 | 19% | +6 pp |
+| S2 `wane_ticks` 1500, mort 0.1, cost 0.3 | 3 / 13 / 0 | 2 / 0 / 14 / 0 | 19% | −6 pp |
+| S3 `wane_ticks` 1500, mort 0.05, cost 0.2 | 3 / 13 / 0 | 1 / 0 / 15 / 0 | 19% | −12.5 pp |
+| S4 `wane_ticks` 3000, mort 0.1, cost 0.3 | 6 / 10 / 0 | 3 / 1 / 11 / 1 | 38% | −19 pp |
+| S5 `wane_ticks` 2000, mort 0.1, cost 0.3 | 4 / 11 / 1 | 4 / 0 / 12 / 0 | 25% | 0 |
+
+(E = ERROR_CATASTROPHE.) Continuous shelter prevents nearly every stage-3 extinction, but rescued seeds, and seeds autopilot wins (seed 2), then TIMEOUT with func_frac 0.76–0.86. Stronger shelter is worse. Cause: `q` clamps at 1.0, so after the crossing the top-50-by-`q` set is decided by the tie-break; lowest `cell_id` first re-shelters the same oldest cells every cooldown. At mortality ×0.1 they are near-immortal and keep reseeding the population with ancestral genomes, blocking purifying selection. Eric approved a youngest-first tie-break (17/10/2026); it is the harness default from scan 9 on.
+
+## Scan 9 — shelter with the youngest-first tie-break (16 seeds, full length)
+
+Same base as scan 8; autopilot rows reused from scan 8 (shelter params don't affect autopilot).
+
+| Variant | Shelter params (mort / cost / duration) | Autopilot W / X / T | Shelter W / X / T / E | Win rate | Shelter gain | Median shelter win tick |
+|---|---|---|---|---|---|---|
+| R1 `wane_ticks` 1500 | 0.1 / 0.5 / 500 | 3 / 13 / 0 | 8 / 3 / 5 / 0 | 19% | +31 pp | 25,025 |
+| R2 `wane_ticks` 1500 | 0.1 / 0.3 / 500 | 3 / 13 / 0 | 11 / 2 / 2 / 1 | 19% | +50 pp | 31,000 |
+| **R3 `wane_ticks` 1500** | **0.1 / 0.5 / 300** | 3 / 13 / 0 | 10 / 5 / 1 / 0 | 19% | **+44 pp** | 28,975 |
+| R4 `wane_ticks` 1500 | 0.25 / 0.8 / 300 (defaults) | 3 / 13 / 0 | 5 / 10 / 1 / 0 | 19% | +12.5 pp | 28,650 |
+| R5 `wane_ticks` 3000 | 0.1 / 0.3 / 500 | 6 / 10 / 0 | 8 / 1 / 7 / 0 | 38% | +12.5 pp | 35,775 |
+| R6 `wane_ticks` 2000 | 0.1 / 0.3 / 500 | 4 / 11 / 1 | 7 / 2 / 7 / 0 | 25% | +19 pp | 28,750 |
+
+The youngest-first tie-break removes the drag: shelter now converts rescued seeds into wins. Default shelter strength (R4) only just clears 10 pp on 16 seeds, too close given SE ≈ 14 pp. Continuous shelter (duration 500) leaves more TIMEOUTs than intermittent (300 of every 500 ticks), consistent with protection that is blind to genome quality relaxing purifying selection (cf. Shreesha & Levin 2023, *Entropy* 25:131, where cellular competency masks structural-genome quality).
+
+**Candidate = R3:** base overrides + `wane_ticks` 1500, `alk_decay` 0.004, `shelter_mortality_mult` 0.1, `shelter_cost_mult` 0.5 (`shelter_duration` stays 300). Written to `params.json` for the 50-seed acceptance run.
+
+## Acceptance run 10 — candidate R3, 50 seeds (`runs/tuning/10_acceptance`)
+
+| Target | Value | Pass |
+|---|---|---|
+| 1 Extinct before stage 3 | 0% | ✅ |
+| 2 Win rate | 34% (W 17 / X 29 / T 4) | ✅ (near the 35% ceiling) |
+| 3 Mean `p` > 0.5 at 3,000 | 100% | ✅ |
+| 4 Knockout extinct in stage 3 | 100% | ✅ |
+| 5 Error-threshold control → err. catastrophe | 16% (T 39 / E 8 / W 3) | ❌ |
+| 6 Shelter gain | +18 pp (shelter W 26 / X 19 / T 5) | ✅ |
+
+Target 5 fails because the control escapes: with cheap fidelity (`div_cost_fidelity` 0.1) and fast trait evolution (`trait_mut_scale` 30), `r` climbs from 0 to ~0.4 by tick 5,000; mean func_frac bottoms out at ~0.51, just above `err_cat_frac` 0.5, and recovers to ~0.8 with `r` → 1.
+
+**Threshold replay.** `err_cat_frac` and `err_cat_checks` are read only by the ending check (no draws, no feedback), so outcomes under other thresholds follow exactly from the run-10 trajectories:
+
+| `err_cat_frac` | checks | Control err. cat. | Autopilot W / X / T / E | Shelter W / X / T / E | Gain |
+|---|---|---|---|---|---|
+| 0.50 | 20 | 16% | 17 / 29 / 4 / 0 | 26 / 19 / 5 / 0 | +18 |
+| 0.55 | 20 | 84% | 17 / 29 / 4 / 0 | 26 / 19 / 5 / 0 | +18 |
+| **0.60** | **20** | **100%** | 17 / 29 / 4 / 0 | 26 / 19 / 4 / 1 | +18 |
+| 0.65 | 20 | 100% | 17 / 28 / 4 / 1 | 25 / 19 / 2 / 4 | +16 |
+| 0.70 | 20 | 100% | 15 / 24 / 1 / 10 | 22 / 16 / 1 / 11 | +14 |
+
+Chosen: `err_cat_frac` 0.6 (100% control, 1 of 100 normal-play runs reclassified). Run 11 repeats the full 50-seed acceptance with this value in `params.json`.
+
+## Acceptance run 11 — final params, 50 seeds (`runs/tuning/11_acceptance`) ✅
+
+`params.compiled.json` sha256 `b3219284…7ab6e`; shelter tie-break youngest; wall time 15.5 min on 30 workers.
+
+| Target | Value | Pass |
+|---|---|---|
+| 1 Extinct before stage 3 | 0% | ✅ |
+| 2 Win rate | 34% (W 17 / X 29 / T 4) | ✅ |
+| 3 Mean `p` > 0.5 at 3,000 | 100% | ✅ |
+| 4 Knockout extinct in stage 3 | 100% | ✅ |
+| 5 Error-threshold control → err. catastrophe | 100% | ✅ |
+| 6 Shelter gain | +18 pp (shelter W 26 / X 19 / T 4 / E 1) | ✅ |
+
+Outcomes match the run-10 threshold replay exactly. Notebook `01_tuning.ipynb` reads `runs/tuning/final` → `11_acceptance`. To reproduce: `cd sim && uv run python -m primordium_sim.tuning --seeds 1:50 --jobs 30 --out ../runs/tuning/11_acceptance`.
+
+**Caveats for M4/M5.** The win rate sits 1 pp under the 35% ceiling (50-seed SE ≈ 7 pp), so treat it as "upper end of range". Winners are the seeds whose mean `q` rises during stage 2; losers are still leaky (`p` ≈ 0.9) at vent-off, which is the intended valley-crossing story.
+
+### Final changes from the SIM_MODEL §15 starting values
+
+| Key | Start | Final |
+|---|---|---|
+| `alk_decay` | 0.0005 | 0.004 |
+| `wane_ticks` | 3000 | 1500 |
+| `beta_locus` | 0.03 | 0.2 |
+| `c_pump` | 0.010 | 0.10 |
+| `c_locus` | 0.0005 | 0.002 |
+| `div_cost_fidelity` | 0.5 | 0.1 |
+| `mu_max` | 0.05 | 0.01 |
+| `len_mut_scale` | 2.0 | 4.0 |
+| `trait_mut_scale` | 10.0 | 30.0 |
+| `functional_min_frac` | 0.5 | 0.3 |
+| `err_cat_frac` | 0.5 | 0.6 |
+| `shelter_mortality_mult` | 0.25 | 0.1 |
+| `shelter_cost_mult` | 0.8 | 0.5 |

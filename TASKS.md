@@ -34,15 +34,28 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] Notebook `sim/notebooks/01_tuning.ipynb` (reads harness output)
 - [x] docs/TUNING_LOG.md started; baseline (50 seeds) logged
 - [x] Target 5 unreachable at defaults (viability floor = err_cat_frac); fixed via functional_min_frac 0.3
-- [ ] Genome quality: func_frac ≥ 0.9 and L ≥ 16 reachable
-- [ ] Stage-3 bottleneck so win rate 10–35% and shelter matters
-- [ ] Write candidate to params.json, make params, 50-seed acceptance run
-- [ ] Execute notebook against final run; update SIM_MODEL §15 defaults note
+- [x] Genome quality: func_frac ≥ 0.9 and L ≥ 16 reachable (wins from scan 5 on)
+- [x] Stage-3 bottleneck: ALK decay 0.004 + c_locus 0.002 give 19–38% autopilot wins (scan 7–8)
+- [x] Scan 8 (shelter strength) resume + log
+- [x] Tie-break: youngest approved 17/10/2026, harness default
+- [x] Scan 9: youngest tie-break shelter variants (R3 candidate, +44 pp on 16 seeds)
+- [x] Candidate R3 written to params.json; make params; test_events cooldown test keeps vent on
+- [x] MVP_SPEC (shelter ×0.1/×0.5, wane 8,000–9,500, Timeout line) and SIM_MODEL §15 updated
+- [x] docs/IDEAS.md: Levin ideas parked
+- [x] Acceptance run 10: 5/6 pass; target 5 failed (control evolves r, func_frac floor ~0.51)
+- [x] err_cat_frac 0.6 from exact threshold replay (control 100%, autopilot unchanged)
+- [x] Acceptance run 11 with final params: 6/6 pass
+- [x] Notebook executed against final run with nbclient (dev dep added 17/10/2026); outputs saved
+- [x] Tick M3, open PR m3-tuning → main
 ## M4 — Godot port + parity + bench
 ## M5 — Playable game
 ## M6 — Save/load + Windows build
 
 ## Found along the way
+- M3 win rate 34% is 1 pp under the 35% ceiling; first lever if it drifts up is shelter strength, not core params.
+- Error-threshold control escapes by evolving r when fidelity is cheap; err_cat_frac 0.6 catches it (exact replay, ending-only param).
+- GitHub repo prashorstmeas/primordium (private) created 17/10/2026; one branch + PR per milestone.
+- Scan 8: continuous shelter prevents every stage-3 extinction, but rescued and even autopilot-winning seeds then TIMEOUT. q clamps at 1.0, so the policy's cell_id tie-break re-shelters the same oldest cells forever.
 - WSL restarted twice during long sweeps (07/10/2026), killing detached runs. Harness now resumes from partial.jsonl.
 - Python 3.12's `sum()` is Neumaier-compensated; state-affecting sums must be explicit loops (ARCHITECTURE §3 rule 8).
 - Godot 4.7.2 `minf`/`maxf` return −0.0 on ±0 ties in either order; core code writes min/max as comparisons (§3 rule 4).

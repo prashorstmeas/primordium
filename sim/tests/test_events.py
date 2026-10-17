@@ -12,7 +12,8 @@ def test_relocation_offsets():
 
 
 def _sim(small_params, **over) -> Sim:
-    return Sim(small_params.with_values(max_ticks=5000, **over), 3)  # outlive the 500-tick cooldowns
+    # Outlive the 500-tick cooldowns: keep the vent on (no stage-3 bottleneck) and the run going.
+    return Sim(small_params.with_values(max_ticks=5000, stage2_end=5000, **over), 3)
 
 
 def _apply(sim: Sim, evt: dict) -> dict:
