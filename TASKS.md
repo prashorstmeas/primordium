@@ -45,7 +45,7 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] Acceptance run 10: 5/6 pass; target 5 failed (control evolves r, func_frac floor ~0.51)
 - [x] err_cat_frac 0.6 from exact threshold replay (control 100%, autopilot unchanged)
 - [x] Acceptance run 11 with final params: 6/6 pass
-- [x] Notebook against final run (cells run headless as a script; outputs not saved, no nbclient)
+- [x] Notebook executed against final run with nbclient (dev dep added 17/10/2026); outputs saved
 - [x] Tick M3, open PR m3-tuning → main
 ## M4 — Godot port + parity + bench
 ## M5 — Playable game
