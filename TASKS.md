@@ -48,10 +48,22 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] Notebook executed against final run with nbclient (dev dep added 17/10/2026); outputs saved
 - [x] Tick M3, open PR m3-tuning → main
 ## M4 — Godot port + parity + bench
+- [x] make_golden.py `run`: params_small + run_{1,2,3}.json, scripted events (all 4 types, accepted + rejected)
+- [x] Port params, cells, world, metabolism, mutation, phylogeny, events, stats, state, sim to game/sim/
+- [x] test_parity.gd: 3 seeds × 41 hashes, event results, outcome, luca_node, Newick
+- [x] Sabotage check: one reassociated sum fails parity at tick 10; diff_state names the cell and column
+- [x] tools/diff_state.py (+ 2 Python tests)
+- [x] bench.gd: ~2,000 cells with turnover, 48.5 ticks/s
+- [x] Extra: full-world seed 31 WIN at 13,700 matches Python (13 hashes, outcome, LUCA node)
 ## M5 — Playable game
 ## M6 — Save/load + Windows build
 
 ## Found along the way
+- Godot 4.7.2 packed arrays alias by reference (local copy, nested Array element, function arg); the port relies on it for in-place field and cell updates.
+- GDScript `int` has no `bit_count()`; cells.gd has a popcount helper.
+- Godot's JSON parses every number as float; event payloads accept integral floats (same rule as Python's _int).
+- Newick name sanitising: Python `\s` is Unicode whitespace, Godot RegEx `\s` is ASCII only. Names with non-ASCII whitespace would differ; goldens use ASCII.
+- Godot full-world run is ~1.7× slower than Python at ~300–400 cells (108 s vs 62 s for 13,700 ticks); fine for play.
 - M3 win rate 34% is 1 pp under the 35% ceiling; first lever if it drifts up is shelter strength, not core params.
 - Error-threshold control escapes by evolving r when fidelity is cheap; err_cat_frac 0.6 catches it (exact replay, ending-only param).
 - GitHub repo prashorstmeas/primordium (private) created 17/10/2026; one branch + PR per milestone.
