@@ -23,7 +23,19 @@ class ErrorCounter extends Logger:
 		pass
 
 
-func _initialize() -> void:
+var _started := false
+
+
+# Tests run on the first frame, not in _initialize: until then nothing (not even root) is inside
+# the tree, so scene tests (popups, focus) would run half-alive.
+func _process(_delta: float) -> bool:
+	if not _started:
+		_started = true
+		_run()
+	return false
+
+
+func _run() -> void:
 	var only: PackedStringArray = []
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):

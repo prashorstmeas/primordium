@@ -1,0 +1,87 @@
+extends "res://tests/base_test.gd"
+## Headless smoke test of the main scene (no display in CI/WSL): drives the UI through its own
+## handlers (brush select, Shelter, Heat stress, Name clade, Max speed) to an ending card, then
+## checks the twin comparison and export. Visual correctness stays on Eric's manual checklist.
+
+const SMALL := "res://tests/golden/params_small.compiled.json"
+
+
+func test_main_scene_full_run() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	check(main._new_run.visible, "new-run screen shown first")
+	main._start_session(6, PackedStringArray(), SMALL)
+	check(not main._new_run.visible and main._onboard.visible, "onboarding shown on start")
+	for i in 3:
+		main._process(0.1)
+	var sim: RefCounted = main.session.sim
+	check(sim.tick > 0, "ticks advance at 1x")
+	# Select every cell around the first one, then shelter them.
+	var x: int = sim.cells.x[0]
+	var y: int = sim.cells.y[0]
+	main.world_view.brush_radius = 3
+	main._on_brush_dragged(x, y)
+	check(main.world_view.selected.size() > 0, "brush selected cells")
+	var picked: Array = main._selected_ids()
+	main._on_action("SHELTER")
+	main._process(0.1)
+	# Name the same cells' lineage via the dialog.
+	main.world_view.selected.clear()
+	for cid: int in picked:
+		if main.session.sim.cell_positions().has(cid):
+			main.world_view.selected[cid] = true
+	main._on_action("NAME_CLADE")
+	main._name_edit.text = "Smoke clade"
+	main._on_name_confirmed()
+	main._name_dialog.hide()
+	main._process(0.1)
+	# Heat stress: action then click.
+	main._on_action("STRESS")
+	main._on_site_clicked(8, 10, MOUSE_BUTTON_LEFT)
+	main._process(0.1)
+	var kinds := {}
+	for e: Dictionary in main.session.sim.event_log:
+		if e["accepted"]:
+			kinds[e["type"]] = true
+	check(kinds.has("SHELTER") and kinds.has("NAME_CLADE") and kinds.has("STRESS"),
+			"UI actions became accepted events: %s" % [kinds.keys()])
+	# Inspect a cell.
+	main._set_mode("inspect")
+	var c: RefCounted = main.session.sim.cells
+	main._on_site_clicked(c.x[0], c.y[0], MOUSE_BUTTON_LEFT)
+	check(main.hud.inspect.text.begins_with("Cell "), "inspect readout")
+	# Max speed to the ending.
+	main.speed = 3
+	var guard := 0
+	while not main._ended and guard < 2000:
+		main._process(0.016)
+		guard += 1
+	check(main._ended and main._ending.visible, "ending card shown")
+	main.session.finish_twin()
+	main._update_twin_card()
+	check(main._twin_label.text.begins_with("With you:"), "twin comparison: " + main._twin_label.text)
+	var dir: String = main.session.export("user://test_ui_smoke_export")
+	for f in ["timeseries.csv", "tree.nwk", "summary.json", "events.json"]:
+		check(FileAccess.file_exists(dir + "/" + f), "exported " + f)
+	var summary: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "/summary.json"))
+	check(summary is Dictionary and summary["twin"] != null and summary["bets"].size() == 1,
+			"summary has twin and one bet")
+	check(FileAccess.get_file_as_string(dir + "/tree.nwk").contains("Smoke_clade"), "named clade in Newick")
+	root.remove_child(main)
+	main.free()
+
+
+func test_mutator_disables_button() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main._start_session(1, PackedStringArray(["no_shelter"]), SMALL)
+	check(main.hud.buttons["SHELTER"].disabled, "shelter button disabled")
+	main.world_view.selected[main.session.sim.cells.cell_id[0]] = true
+	main._on_action("SHELTER")
+	check_eq(main.session.log_events.size(), 0, "no event issued")
+	check_eq(main.toast.text, "Disabled by a mutator.", "toast")
+	main.session.abandon_twin()
+	root.remove_child(main)
+	main.free()

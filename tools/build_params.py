@@ -3,6 +3,10 @@
 Validates keys and types, builds mineral sites with the world RNG, runs the fields-only
 warm-up, and writes the compiled file that both implementations load.
 
+Also compiles game/data/mutators.json -> mutators.compiled.json (MVP_SPEC §12.3): each mutator's
+overrides are validated against the schema, may not touch warm-up keys (world, fields), and floats
+are hex-encoded like params so no decimal text crosses between languages.
+
 Usage: build_params.py [--in game/data/params.json] [--out game/data/params.compiled.json]
                        [--set key=value ...]
 """
@@ -24,6 +28,9 @@ from primordium_sim.state import arr_to_b64, f64_to_hex
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_IN = ROOT / "game" / "data" / "params.json"
 DEFAULT_OUT = ROOT / "game" / "data" / "params.compiled.json"
+MUTATORS_IN = ROOT / "game" / "data" / "mutators.json"
+MUTATORS_OUT = ROOT / "game" / "data" / "mutators.compiled.json"
+EVENT_TYPES = ("SHELTER", "RELOCATE", "STRESS", "NAME_CLADE")
 
 # Schema: every key, grouped as in SIM_MODEL §15. Keys in INT_KEYS are ints; everything else is float.
 GROUPS: dict[str, tuple[str, ...]] = {
@@ -139,6 +146,37 @@ def write_compiled(doc: dict, out: Path) -> None:
     out.write_text(json.dumps(doc, indent=1) + "\n")
 
 
+def compile_mutators(raw: dict, source_sha256: str) -> dict:
+    """Validate mutator presets and encode their overrides like compiled params."""
+    warmup_keys = set(GROUPS["world"]) | set(GROUPS["fields"])
+    out = []
+    for mid, m in raw.items():
+        if not isinstance(m, dict) or not isinstance(m.get("name"), str):
+            raise ParamsError(f"mutator {mid!r}: needs a name")
+        ints: dict[str, int] = {}
+        floats: dict[str, str] = {}
+        for k, val in m.get("overrides", {}).items():
+            if k not in ALL_KEYS:
+                raise ParamsError(f"mutator {mid!r}: unknown key {k!r}")
+            if k in warmup_keys:
+                raise ParamsError(f"mutator {mid!r}: {k!r} affects the warm-up; not allowed")
+            if k in INT_KEYS:
+                if isinstance(val, bool) or not isinstance(val, int):
+                    raise ParamsError(f"mutator {mid!r}: {k!r} must be an int")
+                ints[k] = val
+            else:
+                if isinstance(val, bool) or not isinstance(val, (int, float)):
+                    raise ParamsError(f"mutator {mid!r}: {k!r} must be a number")
+                floats[k] = f64_to_hex(float(val))
+        disable = list(m.get("disable", []))
+        for e in disable:
+            if e not in EVENT_TYPES:
+                raise ParamsError(f"mutator {mid!r}: unknown event type {e!r} in disable")
+        out.append({"id": mid, "name": m["name"], "description": m.get("description", ""),
+                    "ints": ints, "floats": floats, "disable": disable})
+    return {"format": FORMAT, "source_sha256": source_sha256, "mutators": out}
+
+
 def parse_set(items: list[str]) -> dict[str, int | float]:
     res: dict[str, int | float] = {}
     for item in items:
@@ -162,6 +200,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     write_compiled(doc, args.out)
     print(f"build_params: wrote {args.out}")
+    if args.src == DEFAULT_IN and MUTATORS_IN.exists():
+        mraw = MUTATORS_IN.read_bytes()
+        try:
+            mdoc = compile_mutators(json.loads(mraw), hashlib.sha256(mraw).hexdigest())
+        except ParamsError as e:
+            print(f"build_params: {e}", file=sys.stderr)
+            return 1
+        write_compiled(mdoc, MUTATORS_OUT)
+        print(f"build_params: wrote {MUTATORS_OUT}")
     return 0
 
 

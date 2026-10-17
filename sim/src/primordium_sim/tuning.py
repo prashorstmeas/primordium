@@ -137,11 +137,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--suites", default=",".join(SUITES))
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--shelter-tiebreak", choices=["oldest", "youngest"], default="youngest")
+    ap.add_argument("--mutators", default="", help="comma-separated mutator ids (MVP_SPEC §12.3)")
     a = ap.parse_args(argv)
     lo, _, hi = a.seeds.partition(":")
     seeds = range(int(lo), int(hi or lo) + 1)
     base = P.load(a.params)
-    over = parse_set(a.set, base)
+    mut = [m for m in a.mutators.split(",") if m]
+    over = {**P.mutator_overrides(mut), **parse_set(a.set, base)}
     suites = a.suites.split(",")
     # Longest jobs first so the pool drains evenly.
     order = {"autopilot": 0, "shelter": 1, "errthresh": 2, "knockout": 3}
@@ -171,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     sc = score(rows, base.values["stage2_end"])
     sc["overrides"] = over
     sc["shelter_tiebreak"] = a.shelter_tiebreak
+    sc["mutators"] = mut
     sc["params_sha256"] = base.compiled_sha256
     sc["seeds"] = a.seeds
     sc["wall_seconds"] = round(time.perf_counter() - t0)

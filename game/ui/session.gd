@@ -1,0 +1,407 @@
+extends RefCounted
+## One play session: the Sim, the issued-event log, mutators, prediction bets, the "History
+## without you" twin, export and replay (MVP_SPEC §8, §12; ARCHITECTURE §6, §8).
+## No UI here, so tests drive it headless. The UI calls issue() and step() only.
+
+const Params := preload("res://sim/params.gd")
+const Sim := preload("res://sim/sim.gd")
+const Stats := preload("res://sim/stats.gd")
+const Cells := preload("res://sim/cells.gd")
+
+const MUTATORS_PATH := "res://data/mutators.compiled.json"
+const BET_THRESHOLD := 0.5  # a bet pays if the named clade holds >= 50% of living cells (§12.1)
+const NODE_TRAITS: PackedStringArray = ["p", "q", "h", "r", "s", "m"]
+
+var sim: Sim
+var params: RefCounted
+var run_seed: int
+var mutator_ids: PackedStringArray = []
+var dev_overrides: Dictionary = {}  # launch --set overrides (playtesting only), applied after mutators
+var disabled: PackedStringArray = []  # event types disabled by mutators
+var log_events: Array[Dictionary] = []  # every event the player issued, with its tick
+var bets: Dictionary = {}  # named node -> {name, tick, share}
+var _pending_bets: Array[Dictionary] = []  # NAME_CLADE issued this tick, awaiting acceptance
+var _log_seen := 0  # sim.event_log entries already processed
+
+# Twin ("History without you"): its own Sim on a worker thread, never ahead of the main run.
+var twin: Sim
+var _twin_thread: Thread
+var _twin_mutex := Mutex.new()
+var _twin_target := 0
+var _twin_stop := false
+var _twin_tick := 0
+
+
+static func load_mutators() -> Dictionary:
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(MUTATORS_PATH))
+	assert(doc is Dictionary, "cannot read " + MUTATORS_PATH + "; run make params")
+	var out := {}
+	for m: Dictionary in doc["mutators"]:
+		var over := {}
+		for k: String in m["ints"]:
+			over[k] = int(m["ints"][k])
+		for k: String in m["floats"]:
+			over[k] = preload("res://sim/state.gd").hex_to_f64(m["floats"][k])
+		out[m["id"]] = {"name": m["name"], "description": m["description"], "overrides": over,
+				"disable": PackedStringArray(m["disable"])}
+	return out
+
+
+static func build_params(ids: PackedStringArray, path: String = "") -> RefCounted:
+	var base: RefCounted = Params.load_file(path if path != "" else Params.default_path())
+	if ids.is_empty():
+		return base
+	var table := load_mutators()
+	var over := {}
+	for mid in ids:
+		assert(table.has(mid), "unknown mutator " + mid)
+		over.merge(table[mid]["overrides"], true)
+	return base.with_values(over)
+
+
+func _init(seed_value: int, mutators: PackedStringArray = [], with_twin: bool = false,
+		params_path: String = "", overrides: Dictionary = {}) -> void:
+	run_seed = seed_value
+	mutator_ids = mutators
+	dev_overrides = overrides
+	params = _with_dev(build_params(mutators, params_path))
+	if not mutators.is_empty():
+		var table := load_mutators()
+		for mid in mutators:
+			for e in table[mid]["disable"]:
+				if not disabled.has(e):
+					disabled.append(e)
+	sim = Sim.new(params, seed_value)
+	if with_twin:
+		# Its own params object, so no Dictionary is shared across threads.
+		twin = Sim.new(_with_dev(build_params(mutators, params_path)), seed_value)
+		_twin_thread = Thread.new()
+		_twin_thread.start(_twin_loop)
+
+
+func _with_dev(p: RefCounted) -> RefCounted:
+	if dev_overrides.is_empty():
+		return p
+	var typed := {}  # JSON round trips turn ints into floats; restore each param's own type
+	for k: String in dev_overrides:
+		typed[k] = int(dev_overrides[k]) if typeof(p.values[k]) == TYPE_INT else float(dev_overrides[k])
+	dev_overrides = typed
+	return p.with_values(typed)
+
+
+## Parse "key=value" launch overrides, typed like the params they replace. Godot-only and for
+## playtesting: decimal text never crosses to Python here (ARCHITECTURE §3 rule 5).
+static func parse_overrides(items: PackedStringArray, base: RefCounted) -> Dictionary:
+	var out := {}
+	for item in items:
+		var kv := item.split("=", true, 1)
+		assert(kv.size() == 2 and base.values.has(kv[0]), "bad --set " + item)
+		out[kv[0]] = int(kv[1]) if typeof(base.values[kv[0]]) == TYPE_INT else float(kv[1])
+	return out
+
+
+# --- player input ----------------------------------------------------------------------
+
+## Queue a player event for the next tick. Returns "" or why it was refused before reaching the
+## sim (a disabled action). Cooldowns and payload checks are the sim's job (logged as rejected).
+func issue(evt: Dictionary) -> String:
+	if disabled.has(String(evt.get("type", ""))):
+		return "disabled by a mutator"
+	var e := evt.duplicate(true)
+	e["t"] = sim.tick
+	log_events.append(e)
+	if e.get("type") == "NAME_CLADE":
+		_pending_bets.append(_bet_candidate(e))
+	sim.queue_event(evt)
+	return ""
+
+
+## The bet a NAME_CLADE would place if accepted: computed now, because a queued event applies at
+## the start of the next step, before anything else changes the state.
+func _bet_candidate(e: Dictionary) -> Dictionary:
+	var ids := PackedInt64Array()
+	if e.get("cell_ids") is Array:
+		for v: Variant in e["cell_ids"]:
+			if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+				ids.append(int(v))
+	var pos := sim.cell_positions()
+	var nodes := PackedInt64Array()
+	for cid in ids:
+		if pos.has(cid):
+			nodes.append(sim.cells.node[pos[cid]])
+	if nodes.is_empty():
+		return {}
+	var node := sim.phylo.mrca(nodes)
+	return {"node": node, "name": String(e.get("name", "")), "tick": sim.tick, "share": clade_share(node)}
+
+
+# --- stepping --------------------------------------------------------------------------
+
+func step() -> void:
+	if sim.outcome != Stats.RUNNING:
+		return
+	var had_pending := not _pending_bets.is_empty()
+	sim.step()
+	if had_pending:
+		_settle_bets()
+	_log_seen = sim.event_log.size()
+	if twin != null:
+		_twin_mutex.lock()
+		_twin_target = sim.tick
+		_twin_mutex.unlock()
+
+
+func run_until(t: int) -> void:
+	while sim.outcome == Stats.RUNNING and sim.tick < t:
+		step()
+
+
+func _settle_bets() -> void:
+	var k := 0
+	for i in range(_log_seen, sim.event_log.size()):
+		var entry: Dictionary = sim.event_log[i]
+		if entry.get("type") != "NAME_CLADE":
+			continue
+		var cand: Dictionary = _pending_bets[k] if k < _pending_bets.size() else {}
+		k += 1
+		if entry["accepted"] and not cand.is_empty():
+			bets[cand["node"]] = cand  # renaming a node replaces its bet
+	_pending_bets.clear()
+
+
+# --- bets ------------------------------------------------------------------------------
+
+## Fraction of living cells descended from `node` (ancestor-or-self).
+func clade_share(node: int) -> float:
+	var n := sim.cells.size()
+	if n == 0:
+		return 0.0
+	var memo := {node: true}
+	var count := 0
+	for k in n:
+		var path := PackedInt64Array()
+		var x: int = sim.cells.node[k]
+		var hit := false
+		while true:
+			if memo.has(x):
+				hit = memo[x]
+				break
+			path.append(x)
+			x = sim.phylo.parent_of(x) if sim.phylo.index.has(x) else -1
+			if x == -1:
+				hit = false
+				break
+		for y in path:
+			memo[y] = hit
+		if hit:
+			count += 1
+	return float(count) / float(n)
+
+
+## Each bet with its final share and payout (§12.1), in naming order.
+func bet_results() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var extinct := sim.outcome == Stats.EXTINCTION or sim.cells.size() == 0
+	# Naming order: by tick, then node id, packed into one int key (ticks and ids < 2^31).
+	var keys := PackedInt64Array()
+	for node: int in bets:
+		keys.append((int(bets[node]["tick"]) << 32) | node)
+	keys.sort()
+	for key in keys:
+		var node: int = key & 0xFFFFFFFF
+		var b: Dictionary = bets[node]
+		var final_share := 0.0 if extinct else clade_share(node)
+		var payout := 0
+		if not extinct and final_share >= BET_THRESHOLD:
+			payout = roundi(100.0 * (1.0 - float(b["share"])))
+		out.append({"node": node, "name": b["name"], "tick": b["tick"], "share": b["share"],
+				"final_share": final_share, "payout": payout})
+	return out
+
+
+func bet_total() -> int:
+	var total := 0
+	for r in bet_results():
+		total += int(r["payout"])
+	return total
+
+
+# --- twin ------------------------------------------------------------------------------
+
+func _twin_loop() -> void:
+	while true:
+		_twin_mutex.lock()
+		var target := _twin_target
+		var stop := _twin_stop
+		_twin_mutex.unlock()
+		if twin.outcome != Stats.RUNNING:
+			break
+		if twin.tick < target:
+			var end := mini(target, twin.tick + 50)
+			while twin.tick < end and twin.outcome == Stats.RUNNING:
+				twin.step()
+			_twin_mutex.lock()
+			_twin_tick = twin.tick
+			_twin_mutex.unlock()
+		elif stop:
+			break
+		else:
+			OS.delay_msec(5)
+
+
+## Twin progress as [twin tick, target tick].
+func twin_progress() -> PackedInt64Array:
+	_twin_mutex.lock()
+	var out := PackedInt64Array([_twin_tick, _twin_target])
+	_twin_mutex.unlock()
+	return out
+
+
+## Ask the twin to stop at the main run's current tick (non-blocking). Call when the run ends.
+func request_twin_finish() -> void:
+	if _twin_thread == null:
+		return
+	_twin_mutex.lock()
+	_twin_target = sim.tick
+	_twin_stop = true
+	_twin_mutex.unlock()
+
+
+## True once the twin thread has finished; only then may the UI read `twin`. Non-blocking.
+func poll_twin() -> bool:
+	if twin == null:
+		return false
+	if _twin_thread == null:
+		return true
+	if _twin_thread.is_alive():
+		return false
+	_twin_thread.wait_to_finish()
+	_twin_thread = null
+	return true
+
+
+## Finish the twin at the main run's current tick and wait for it (blocking; tests and export).
+func finish_twin() -> void:
+	request_twin_finish()
+	if _twin_thread != null:
+		_twin_thread.wait_to_finish()
+		_twin_thread = null
+
+
+## Stop the twin without waiting for it to catch up (quitting mid-run).
+func abandon_twin() -> void:
+	if _twin_thread == null:
+		return
+	_twin_mutex.lock()
+	_twin_target = twin.tick
+	_twin_stop = true
+	_twin_mutex.unlock()
+	_twin_thread.wait_to_finish()
+	_twin_thread = null
+
+
+# --- outputs ---------------------------------------------------------------------------
+
+func luca_info(s: Sim = null) -> Dictionary:
+	var src: Sim = s if s != null else sim
+	if src.luca_node < 0 or not src.phylo.index.has(src.luca_node):
+		return {}
+	var ph := src.phylo
+	var i: int = ph.index[src.luca_node]
+	var traits := {}
+	for t in 6:
+		traits[NODE_TRAITS[t]] = ph.traits[6 * i + t]
+	return {"id": src.luca_node, "gen": ph.gen[i], "birth_tick": ph.birth_tick[i], "traits": traits,
+			"L": ph.L[i], "func_frac": float(ph.n_func[i]) / float(ph.L[i]) if ph.L[i] > 0 else 0.0}
+
+
+## The save/replay document (ARCHITECTURE §6).
+func save_log() -> Dictionary:
+	var doc := {"format": 1, "seed": run_seed, "params_sha256": params.compiled_sha256,
+			"mutators": Array(mutator_ids), "events": log_events.duplicate(true)}
+	if not dev_overrides.is_empty():
+		doc["dev_overrides"] = dev_overrides.duplicate()
+	return doc
+
+
+## Rebuild a session from a save document by replaying its events up to `to_tick`
+## (-1 = until the run ends). No twin. Bets are recomputed exactly as in the original run.
+static func replay(doc: Dictionary, to_tick: int = -1, params_path: String = "") -> RefCounted:
+	var ids := PackedStringArray(doc.get("mutators", []))
+	var dev: Dictionary = doc.get("dev_overrides", {})
+	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, false, params_path, dev)
+	var want := String(doc.get("params_sha256", ""))
+	assert(want == "" or want == s.params.compiled_sha256,
+			"save was made with different params (%s); replay would diverge" % want)
+	var by_tick := {}
+	for e: Dictionary in doc["events"]:
+		var t := int(e["t"])
+		if not by_tick.has(t):
+			by_tick[t] = []
+		by_tick[t].append(e)
+	while s.sim.outcome == Stats.RUNNING and (to_tick < 0 or s.sim.tick < to_tick):
+		if by_tick.has(s.sim.tick):
+			for e: Dictionary in by_tick[s.sim.tick]:
+				var evt := e.duplicate(true)
+				evt.erase("t")
+				s.issue(evt)
+		s.step()
+	return s
+
+
+func summary() -> Dictionary:
+	return {
+		"seed": run_seed,
+		"params_sha256": params.compiled_sha256,
+		"mutators": Array(mutator_ids),
+		"dev_overrides": dev_overrides,
+		"outcome": sim.outcome_name(),
+		"end_tick": sim.tick,
+		"luca": luca_info(),
+		"final": sim.stats_history[-1] if not sim.stats_history.is_empty() else null,
+		"events": sim.event_log,
+		"bets": bet_results(),
+		"bet_total": bet_total(),
+		"twin": twin_summary(),
+		"state_hash": sim.state_hash(),
+	}
+
+
+func twin_summary() -> Variant:
+	if twin == null or _twin_thread != null:
+		return null
+	return {"outcome": twin.outcome_name(), "end_tick": twin.tick, "luca": luca_info(twin),
+			"state_hash": twin.state_hash()}
+
+
+## Write timeseries.csv, tree.nwk, summary.json and events.json (ARCHITECTURE §8) to
+## user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/ (or `dir`). Returns the directory.
+func export(dir: String = "") -> String:
+	if dir == "":
+		var stamp := Time.get_datetime_string_from_system().replace("T", "_").replace(":", "-")
+		dir = "user://runs/%s_seed%d" % [stamp, run_seed]
+	DirAccess.make_dir_recursive_absolute(dir)
+	var f := FileAccess.open(dir + "/timeseries.csv", FileAccess.WRITE)
+	f.store_line(",".join(Stats.COLUMNS))
+	for row: Dictionary in sim.stats_history:
+		var cells := PackedStringArray()
+		for c in Stats.COLUMNS:
+			cells.append(_csv_value(row[c]))
+		f.store_line(",".join(cells))
+	f.close()
+	f = FileAccess.open(dir + "/tree.nwk", FileAccess.WRITE)
+	f.store_line(sim.export_newick())
+	f.close()
+	f = FileAccess.open(dir + "/summary.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(summary(), " ") + "\n")
+	f.close()
+	f = FileAccess.open(dir + "/events.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(save_log(), " ") + "\n")
+	f.close()
+	return dir
+
+
+static func _csv_value(v: Variant) -> String:
+	if typeof(v) == TYPE_FLOAT:
+		return var_to_str(v)  # shortest round-trip text; for humans and R, not for parity
+	return str(v)
