@@ -88,7 +88,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M4 — Godot port and parity
+## - [x] M4 — 2026-10-17 — GDScript port bit-exact: 3 seeds × 41 hashes + events, Newick, outcome; bench 48.5 ticks/s at ~2,000 cells
 
 **Read:** `ARCHITECTURE.md` §2–4, §9, §11; `SIM_MODEL.md` as needed per module.
 

@@ -218,7 +218,7 @@ The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python write
 - `golden/floats.json`: 1,000 doubles (including negatives, subnormals and ±0) as hex and as one base64 array, plus Python's `x+y`, `x×y`, `x÷y` and `sqrt(|x|)` on neighbouring pairs, so Godot checks decoding and IEEE arithmetic.
 - `golden/run_<seed>.json` for seeds `1, 2, 3` on a **small override** world: `grid 16×16`, `vent_x0..x1 = 6..10`, `n_init 30`, `stage1_end 100`, `stage2_end 200`, `wane_ticks 100`, `max_ticks 400`, with a scripted event log that exercises all four event types. It records `state_hash` every 10 ticks, the final Newick string, and the outcome. The small world's compiled params are written to `golden/params_small.compiled.json`.
 
-`game/tests/test_parity.gd` replays each golden run and compares the hashes. On the first mismatch, it writes `user://parity_fail_<seed>_<tick>.json` via `dump_state()`. `tools/diff_state.py` compares it with Python's dump at the same tick and names the first differing quantity.
+`game/tests/test_parity.gd` replays each golden run (scheduling its event log) and compares the hashes, the event results, the outcome and the final Newick. On the first mismatch, it writes `user://parity_fail_<seed>_<tick>.json` via `dump_state()`. `tools/diff_state.py <dump>` replays the same golden run in Python to that tick and names the first differing quantity (field site, cell column or scalar); pass a second dump to compare two files directly.
 
 ## 10. Godot runtime
 
@@ -231,7 +231,7 @@ The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python write
 
 | Check | Target (dev laptop) | Command |
 |---|---|---|
-| Godot headless, 64×64, 2,000 cells | ≥ 20 ticks/s | `make bench` |
+| Godot headless, 64×64, ~2,000 cells (bench override: `n_init` 2000, `n_max` 2200, `d_crowd` 0) | ≥ 20 ticks/s | `make bench` |
 | Game at 1×, 2,000 cells | 60 fps | manual |
 | Python reference full run (20,000 ticks) | ≤ 3 min | `make run SEED=1` |
 | Python sweep, 50 seeds | ≤ 20 min with `--jobs 8` | `make sweep` |

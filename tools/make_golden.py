@@ -3,8 +3,10 @@
 - rng.json: first 1,000 next_u32() per seed, plus 100 uniform(), 100 irwin_hall() and 100 randint(n).
 - floats.json: 1,000 doubles (negatives, subnormals, ±0) as hex and as a base64 array, plus the
   results of + × ÷ sqrt computed in Python, so Godot checks decoding *and* IEEE arithmetic.
+- params_small.compiled.json + run_<seed>.json (seeds 1-3): the small override world with a
+  scripted event log touching all four event types; state_hash every 10 ticks, final Newick, outcome.
 
-Usage: make_golden.py [rng|floats|all]
+Usage: make_golden.py [rng|floats|run|all]
 """
 
 import json
@@ -14,11 +16,22 @@ from pathlib import Path
 
 import numpy as np
 
+from primordium_sim import params as P
+from primordium_sim.events import NAME_CLADE, RELOCATE, SHELTER, STRESS
 from primordium_sim.rng import Rng
+from primordium_sim.sim import Sim
 from primordium_sim.state import arr_to_b64, f64_to_hex
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = ROOT / "game" / "tests" / "golden"
+sys.path.insert(0, str(ROOT / "tools"))
+import build_params as B  # noqa: E402
+
+# ARCHITECTURE §9: small override world for the run goldens.
+SMALL = {"grid_w": 16, "grid_h": 16, "vent_x0": 6, "vent_x1": 10, "n_init": 30, "stage1_end": 100,
+         "stage2_end": 200, "wane_ticks": 100, "max_ticks": 400}
+RUN_SEEDS = (1, 2, 3)
+HASH_EVERY = 10
 RNG_SEEDS = (0, 1, 42, 123456789)
 RANDINT_NS = (1, 2, 3, 7, 49, 100, 3000, 2**31)
 
@@ -94,8 +107,67 @@ def make_floats() -> None:
     })
 
 
+def script_event(sim: Sim) -> dict | None:
+    """The scripted player for the run goldens: accepted and rejected events of every type."""
+    ids = sim.cells.cell_id
+    t = sim.tick
+    if t == 20:
+        return {"type": SHELTER, "cell_ids": ids[:5]}
+    if t == 25:
+        return {"type": SHELTER, "cell_ids": ids[:1]}  # rejected: cooldown
+    if t == 30:
+        return {"type": RELOCATE, "cell_ids": ids[:2], "x": 16, "y": 0}  # rejected: bounds
+    if t == 40:
+        return {"type": RELOCATE, "cell_ids": ids[:8], "x": 3, "y": 12}
+    if t == 60:
+        return {"type": STRESS, "x": 8, "y": 10}
+    if t == 80:
+        return {"type": NAME_CLADE, "cell_ids": ids[:1], "name": "Vent clade"}  # space -> _
+    if t == 90:
+        return {"type": NAME_CLADE, "cell_ids": [999_999], "name": "ghost"}  # rejected: no cells
+    if t == 150:
+        return {"type": STRESS, "x": 2, "y": 2}  # rejected: cooldown
+    if t == 250 and ids:
+        return {"type": NAME_CLADE, "cell_ids": ids[-3:], "name": "Late(one)"}
+    return None
+
+
+def small_params_doc() -> dict:
+    raw = json.loads((ROOT / "game" / "data" / "params.json").read_text())
+    return B.compile_params(raw, "golden-small", SMALL)
+
+
+def make_runs() -> None:
+    doc = small_params_doc()
+    GOLDEN.mkdir(parents=True, exist_ok=True)
+    B.write_compiled(doc, GOLDEN / "params_small.compiled.json")
+    print(f"make_golden: wrote {GOLDEN / 'params_small.compiled.json'}")
+    params = P.from_compiled(doc)
+    for seed in RUN_SEEDS:
+        sim = Sim(params, seed)
+        hashes = [[0, sim.state_hash()]]
+        while sim.outcome == 0:
+            evt = script_event(sim)
+            if evt is not None:
+                sim.queue_event(evt)
+            sim.step()
+            if sim.tick % HASH_EVERY == 0 or sim.outcome != 0:
+                hashes.append([sim.tick, sim.state_hash()])
+        log = sim.event_log
+        write_json(f"run_{seed}.json", {
+            "format": 1, "seed": seed, "params": "params_small.compiled.json",
+            "events": [{k: v for k, v in e.items() if k not in ("accepted", "reason")} for e in log],
+            "results": [[e["accepted"], e["reason"]] for e in log],
+            "hashes": hashes, "final_tick": sim.tick, "outcome": sim.outcome_name,
+            "luca_node": sim.luca_node, "newick": sim.export_newick(),
+            "final_hash": sim.state_hash(),
+        })
+
+
 def main(argv: list[str]) -> int:
     what = argv[0] if argv else "all"
+    if what in ("run", "all"):
+        make_runs()
     if what in ("rng", "all"):
         make_rng()
     if what in ("floats", "all"):
