@@ -123,7 +123,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M6 — Save/load and Windows build
+## - [x] M6 — 2026-10-18 — F5/F9 save/load verified across processes; Windows .exe completed seed 31 to WIN with Python's exact final hash (Web preset skipped: the twin needs threads)
 
 **Read:** `ARCHITECTURE.md` §6; `REQUIREMENTS.md` §4.
 

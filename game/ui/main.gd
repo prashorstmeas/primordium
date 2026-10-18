@@ -2,6 +2,7 @@ extends Control
 ## Main scene: frame loop, speed, input routing, new-run screen, onboarding and ending cards
 ## (MVP_SPEC §8-10, §12; ARCHITECTURE §10). The UI never writes Sim state except via events.
 ## Playtest launch options (after `--`): --seed=N --autostart --mutators=a,b --set=key=value ...
+## --speed=1..4 (start speed) --quit-on-end (export the run to user://runs/ and quit when it ends)
 
 const Session := preload("res://ui/session.gd")
 const WorldView := preload("res://ui/world_view.gd")
@@ -9,6 +10,7 @@ const Hud := preload("res://ui/hud.gd")
 const CladePanel := preload("res://ui/clade_panel.gd")
 const Plot := preload("res://ui/plot.gd")
 const Stats := preload("res://sim/stats.gd")
+const Saves := preload("res://ui/saves.gd")
 
 const SPEEDS := [10.0, 40.0, 160.0, -1.0]  # ticks/s for 1x, 4x, 16x; -1 = Max
 const SPEED_NAMES: PackedStringArray = ["1×", "4×", "16×", "Max"]
@@ -18,7 +20,7 @@ const MODE_INSPECT := "inspect"
 const MODE_RELOCATE := "relocate"
 const MODE_STRESS := "stress"
 
-const ONBOARDING: Array[PackedStringArray] = [
+const ONBOARDING := [  # untyped: a const Array[PackedStringArray] read back empty strings (Godot 4.7.2)
 	["What you are looking at", "A hydrothermal vent chamber 4 billion years ago. Amber dots are leaky protocells living off the vent's natural proton gradient; cyan dots pump protons themselves. Press O to cycle the chemistry overlays."],
 	["What you can do", "You can't edit cells. You choose where pressure falls: brush-select cells (B, mouse wheel for size), then Shelter (S), Relocate (R, then click a target) or apply Heat stress (H, click a site). Name a clade (N) to bet that it will take over."],
 	["What is coming", "The vent flickers in stage 2 and dies in stage 3. Only lineages with tight membranes and their own pumps survive. If the survivors hold the LUCA checklist for 100 generations, their common ancestor becomes your LUCA."],
@@ -43,6 +45,18 @@ var _last_export := ""
 var _log_seen := 0
 var _onboard_step := 0
 var _dev_overrides := {}
+var _start_speed := 0
+var _quit_on_end := false
+var saves_dir := Saves.DIR  # tests point this elsewhere
+var _load_params_path := ""  # tests load against the small golden world
+var _loading: RefCounted  # session being rebuilt by replay (F9), or null
+var _loading_hash: Array = [-1, ""]
+var _load_panel := PanelContainer.new()
+var _load_list := ItemList.new()
+var _load_saves: Array[Dictionary] = []
+var _progress_panel := PanelContainer.new()
+var _progress_label := Label.new()
+var _progress_bar := ProgressBar.new()
 
 var world_view: WorldView = WorldView.new()
 var hud: Hud = Hud.new()
@@ -61,6 +75,7 @@ var _twin_label := Label.new()
 var _ending_plot: Plot = Plot.new()
 var _name_dialog := ConfirmationDialog.new()
 var _name_edit := LineEdit.new()
+var _name_preview := Label.new()
 
 
 func _ready() -> void:
@@ -85,6 +100,7 @@ func _ready() -> void:
 	_build_name_dialog()
 	_build_onboarding()
 	_build_ending()
+	_build_load_panels()
 	_build_new_run()
 	_show_new_run()
 	_apply_launch_args()
@@ -103,6 +119,10 @@ func _apply_launch_args() -> void:
 			ids = a.substr(11).split(",", false)
 		elif a == "--autostart":
 			auto = true
+		elif a.begins_with("--speed="):
+			_start_speed = clampi(int(a.substr(8)) - 1, 0, SPEEDS.size() - 1)
+		elif a == "--quit-on-end":
+			_quit_on_end = true
 	_dev_overrides = Session.parse_overrides(sets, Session.build_params(PackedStringArray()))
 	for mid in ids:
 		if _mutator_checks.has(mid):
@@ -119,6 +139,13 @@ func _exit_tree() -> void:
 # --- screens ---------------------------------------------------------------------------
 
 func _panel(node: PanelContainer, rect: Rect2) -> void:
+	var style := StyleBoxFlat.new()  # opaque, so the HUD doesn't show through cards
+	style.bg_color = Color(0.09, 0.1, 0.14)
+	style.border_color = Color(0.3, 0.34, 0.45)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(14)
+	node.add_theme_stylebox_override("panel", style)
 	node.position = rect.position
 	node.custom_minimum_size = rect.size
 	node.visible = false
@@ -173,9 +200,16 @@ func _on_start() -> void:
 
 
 func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "") -> void:
-	if session != null:
+	_adopt_session(Session.new(seed_value, ids, true, params_path, _dev_overrides))
+	speed = _start_speed
+	_onboard_step = 0
+	_show_onboarding()
+
+
+func _adopt_session(s: RefCounted) -> void:
+	if session != null and session != s:
 		session.abandon_twin()
-	session = Session.new(seed_value, ids, true, params_path, _dev_overrides)
+	session = s
 	world_view.set_sim(session.sim)
 	hud.set_session(session)
 	clade_panel.session = session
@@ -191,13 +225,13 @@ func _start_session(seed_value: int, ids: PackedStringArray, params_path: String
 	_set_mode(MODE_SELECT)
 	_new_run.visible = false
 	_ending.visible = false
-	_onboard_step = 0
-	_show_onboarding()
+	_onboard.visible = false
+	_log_seen = session.sim.event_log.size()
 	world_view.refresh(true)
 
 
 func _build_onboarding() -> void:
-	_panel(_onboard, Rect2(120, 380, 360, 190))
+	_panel(_onboard, Rect2(110, 30, 380, 190))  # over the empty ocean, not the vent
 	var box := VBoxContainer.new()
 	_onboard_title.add_theme_font_size_override("font_size", 18)
 	box.add_child(_onboard_title)
@@ -218,8 +252,9 @@ func _show_onboarding() -> void:
 	if _onboard_step >= ONBOARDING.size():
 		_onboard.visible = false
 		return
-	_onboard_title.text = ONBOARDING[_onboard_step][0]
-	_onboard_body.text = ONBOARDING[_onboard_step][1]
+	var card: Array = ONBOARDING[_onboard_step]
+	_onboard_title.text = card[0]
+	_onboard_body.text = card[1]
 	_onboard.visible = true
 
 
@@ -351,12 +386,31 @@ func _on_open_folder() -> void:
 
 func _build_name_dialog() -> void:
 	_name_dialog.title = "Name clade"
-	_name_dialog.dialog_text = "Name the lineage of the selected cells (1-24 characters).\nThis is also your bet that it will take over."
+	var box := VBoxContainer.new()
+	_name_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_name_preview.custom_minimum_size = Vector2(440, 0)
+	box.add_child(_name_preview)
 	_name_edit.max_length = 24
-	_name_dialog.add_child(_name_edit)
+	_name_edit.placeholder_text = "Clade name"
+	box.add_child(_name_edit)
+	_name_dialog.add_child(box)
 	_name_dialog.register_text_enter(_name_edit)
 	_name_dialog.confirmed.connect(_on_name_confirmed)
 	add_child(_name_dialog)
+
+
+## What naming the selection would bet on (MVP_SPEC §12.1), so the player sees the stakes.
+func _bet_preview() -> String:
+	var cand: Dictionary = session._bet_candidate({"cell_ids": _selected_ids()})
+	if cand.is_empty():
+		return "None of the selected cells are alive."
+	var share: float = cand["share"]
+	var text := "Name the lineage of the selected cells (1-24 characters).\n"
+	text += "It holds %d%% of living cells now. If it ends with ≥ 50%%, the bet pays %d points." % [
+			roundi(100.0 * share), roundi(100.0 * (1.0 - share))]
+	if int(cand["node"]) == 0:
+		text += "\nThese cells share only the original ancestor: select a smaller, related group for a real bet."
+	return text
 
 
 func _on_name_confirmed() -> void:
@@ -371,9 +425,15 @@ func _on_name_confirmed() -> void:
 # --- input -----------------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
-	if session == null or not (event is InputEventKey) or not event.pressed or event.echo:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
-	if _name_dialog.visible:
+	if _name_dialog.visible or _loading != null:
+		return
+	if (event as InputEventKey).keycode == KEY_F9:
+		_show_load_panel()
+		get_viewport().set_input_as_handled()
+		return
+	if session == null or _load_panel.visible:
 		return
 	match (event as InputEventKey).keycode:
 		KEY_SPACE: paused = not paused
@@ -389,6 +449,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_N: _on_action("NAME_CLADE")
 		KEY_O: world_view.overlay = (world_view.overlay + 1) % WorldView.OVERLAYS.size()
 		KEY_E: _on_export()
+		KEY_F5: _on_save()
 		KEY_ESCAPE:
 			world_view.selected.clear()
 			_set_mode(MODE_SELECT)
@@ -435,7 +496,8 @@ func _on_action(kind: String) -> void:
 				_show_toast("Brush-select the cells whose lineage you want to name.")
 				return
 			_name_edit.text = ""
-			_name_dialog.popup_centered(Vector2i(420, 140))
+			_name_preview.text = _bet_preview()
+			_name_dialog.popup_centered(Vector2i(480, 200))
 			_name_edit.call_deferred("grab_focus")
 	world_view.refresh(true)
 
@@ -490,6 +552,9 @@ func _show_toast(text: String) -> void:
 # --- frame loop ------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if _loading != null:
+		_advance_load()
+		return
 	if session == null:
 		return
 	if _ended:
@@ -530,6 +595,12 @@ func _process(delta: float) -> void:
 		_ended = true
 		session.request_twin_finish()
 		_show_ending()
+		if _quit_on_end:
+			session.finish_twin()
+			var dir := session.export()
+			print("primordium: %s at tick %d; exported to %s" % [session.sim.outcome_name(), session.sim.tick,
+					ProjectSettings.globalize_path(dir)])
+			get_tree().quit()
 
 
 func _report_rejections() -> void:
@@ -538,3 +609,89 @@ func _report_rejections() -> void:
 		if not log[i]["accepted"]:
 			_show_toast("%s rejected: %s" % [String(log[i]["type"]).capitalize(), log[i]["reason"]])
 	_log_seen = log.size()
+
+
+# --- save / load (M6, ARCHITECTURE §6) --------------------------------------------------
+
+func _on_save() -> void:
+	var path := Saves.save(session, saves_dir)
+	_show_toast("Saved at tick %d: %s" % [session.sim.tick, path.get_file()])
+
+
+func _build_load_panels() -> void:
+	_panel(_load_panel, Rect2(340, 140, 600, 420))
+	var box := VBoxContainer.new()
+	var title := Label.new()
+	title.text = "Load a saved run (replays its events)"
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	_load_list.custom_minimum_size = Vector2(580, 300)
+	_load_list.item_activated.connect(func(_i: int) -> void: _on_load_selected())
+	box.add_child(_load_list)
+	var row := HBoxContainer.new()
+	var load_b := Button.new()
+	load_b.text = "Load"
+	load_b.pressed.connect(_on_load_selected)
+	row.add_child(load_b)
+	var cancel := Button.new()
+	cancel.text = "Cancel"
+	cancel.pressed.connect(func() -> void: _load_panel.visible = false)
+	row.add_child(cancel)
+	box.add_child(row)
+	_load_panel.add_child(box)
+	_panel(_progress_panel, Rect2(390, 300, 500, 100))
+	var pbox := VBoxContainer.new()
+	pbox.add_child(_progress_label)
+	_progress_bar.custom_minimum_size = Vector2(480, 20)
+	_progress_bar.max_value = 1.0
+	_progress_bar.step = 0.0
+	pbox.add_child(_progress_bar)
+	_progress_panel.add_child(pbox)
+
+
+func _show_load_panel() -> void:
+	_load_saves = Saves.list(saves_dir)
+	_load_list.clear()
+	if _load_saves.is_empty():
+		_load_list.add_item("No saves yet. Press F5 during a run.")
+		_load_list.set_item_disabled(0, true)
+	for sv in _load_saves:
+		var muts := "" if sv["mutators"].is_empty() else "   [" + ", ".join(PackedStringArray(sv["mutators"])) + "]"
+		_load_list.add_item("%s   seed %d   tick %d%s" % [sv["name"].get_slice("_seed", 0), sv["seed"], sv["tick"], muts])
+	_load_panel.visible = true
+	paused = true
+
+
+func _on_load_selected() -> void:
+	var sel := _load_list.get_selected_items()
+	if sel.is_empty() or _load_saves.is_empty():
+		return
+	var sv: Dictionary = _load_saves[sel[0]]
+	_loading_hash = Saves.read_hash(sv["path"])
+	var target: int = _loading_hash[0] if _loading_hash[0] >= 0 else int(sv["tick"])
+	_loading = Session.begin_replay(Saves.read(sv["path"]), target, _load_params_path, true)
+	_load_panel.visible = false
+	if _loading == null:
+		_show_toast(Session.replay_error)
+		return
+	_progress_panel.visible = true
+	_progress_label.text = "Replaying seed %d to tick %d…" % [sv["seed"], target]
+
+
+func _advance_load() -> void:
+	var done: bool = _loading.advance_replay(FRAME_BUDGET_MS)
+	var target: int = _loading_hash[0] if _loading_hash[0] > 0 else 1
+	_progress_bar.value = clampf(float(_loading.sim.tick) / target, 0.0, 1.0)
+	if not done:
+		return
+	var s: RefCounted = _loading
+	_loading = null
+	_progress_panel.visible = false
+	_adopt_session(s)
+	paused = true
+	if _loading_hash[1] == "":
+		_show_toast("Loaded at tick %d (no .hash sidecar to verify against). Space to resume." % s.sim.tick)
+	elif s.sim.state_hash() == _loading_hash[1]:
+		_show_toast("Loaded at tick %d; state hash verified. Space to resume." % s.sim.tick)
+	else:
+		_show_toast("Loaded at tick %d, but the state hash differs from the save. Please report this." % s.sim.tick)

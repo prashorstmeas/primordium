@@ -57,6 +57,7 @@ bench: godot-import
 export-win: godot-import
 	mkdir -p build/windows
 	$(GODOT) --headless --path game --export-release "Windows Desktop" $(CURDIR)/build/windows/Primordium.exe
+	chmod +x build/windows/Primordium.exe  # so WSL interop can launch it
 
 export-web: godot-import
 	mkdir -p build/web

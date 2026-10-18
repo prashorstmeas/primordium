@@ -66,8 +66,21 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] 50-seed confirmation: fast_collapse 24%, crowded_vent 16% (default 34%)
 - [ ] Eric's manual playtest (docs/PLAYTEST_M5.md)
 ## M6 — Save/load + Windows build
+- [x] ui/saves.gd: save (.json + .hash sidecar), list, read; incremental replay (begin_replay/advance_replay)
+- [x] Pending events at the save tick survive load; params mismatch refused
+- [x] F5 save, F9 list + load behind a progress bar with hash verification
+- [x] test_save_load.gd (3 random ticks) + UI F5/F9 test; two-process save → quit → load check (tick 3,081, hash match)
+- [x] export_presets.cfg (Windows x86_64, data/*.json included, tests excluded); templates 4.7.2 installed (SHA-512 verified)
+- [x] make export-win → build/windows/Primordium.exe (109 MB); ran on Windows 11 via interop: seed 31 WIN at 13,700, final hash = Python
+- [x] Launch options --speed, --quit-on-end
+- [x] WSLg screenshots: fixed onboarding text, opaque panels, card over the ocean, name dialog bet preview
+- [ ] Web preset: skipped (single-threaded web build has no Thread; the twin needs one)
 
 ## Found along the way
+- Godot 4.7.2: elements of a `const X: Array[PackedStringArray]` read back as empty strings (printing the array shows them). Use an untyped const.
+- WSLg works here (DISPLAY=:0): the game can run windowed from WSL and be screenshotted. Earlier "no display" assumption was wrong.
+- /mnt/c showed a stale view of %APPDATA%\Godot right after the exe wrote there; PowerShell saw the files.
+- Exported .exe needs chmod +x for WSL interop (make export-win does it).
 - Godot: during SceneTree._initialize nothing is inside the tree (not even root); scene tests must run from the first frame.
 - UI components build their children in _init, so main.gd can use them before their _ready runs.
 - Sloppy copiers as first specified (mu_max 0.015) made the game easier (50% vs 19%): trait mutation scales with mu, so it sped up the valley crossing.

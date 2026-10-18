@@ -198,8 +198,9 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
 
 - The log holds every event the player *issued*, including ones the sim rejects. Replay revalidates, so rejections reproduce.
 - `mutators` lists the active mutator ids (MVP_SPEC §12.3), in the order chosen; load applies their overrides from `game/data/mutators.json` before `Sim.new`. Missing or empty means none.
-- **Load** = `Sim.new(params, seed)`, then step with events re-queued at their `t` until reaching the saved tick (headless at Max speed behind a progress bar).
+- **Load** = `Sim.new(params, seed)`, then step with events re-queued at their `t` until reaching the saved tick (headless at Max speed behind a progress bar). Events stamped with the saved tick itself (issued but not yet applied when saving) are re-queued after the replay stops, so they apply on the next step as in the original run.
 - **Replay check** = the final `state_hash` must equal the one stored in the save's sidecar `*.hash` file.
+- **Files** (`ui/saves.gd`): `user://saves/<YYYY-MM-DD_HH-MM-SS>_seed<seed>_t<tick>.json` holds the log above plus `"tick"`; the sidecar `<same name>.hash` is one line, `<tick> <state_hash>`. A save whose `params_sha256` differs from the loaded params is refused rather than replayed.
 
 ## 7. Relocation offsets (normative)
 

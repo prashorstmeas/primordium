@@ -85,3 +85,55 @@ func test_mutator_disables_button() -> void:
 	main.session.abandon_twin()
 	root.remove_child(main)
 	main.free()
+
+
+func test_f5_save_and_f9_load() -> void:
+	var dir := "user://test_ui_saves"
+	if DirAccess.dir_exists_absolute(dir):
+		for f in DirAccess.get_files_at(dir):
+			DirAccess.remove_absolute(dir + "/" + f)
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main.saves_dir = dir
+	main._load_params_path = SMALL
+	main._start_session(9, PackedStringArray(), SMALL)
+	main.session.run_until(37)
+	main.world_view.selected[main.session.sim.cells.cell_id[0]] = true
+	main._on_action("SHELTER")
+	main.session.run_until(123)
+	var want: String = main.session.sim.state_hash()
+	main._on_save()
+	check(main.toast.text.begins_with("Saved at tick 123"), "save toast: " + main.toast.text)
+	main.session.run_until(200)  # play on past the save
+	main._show_load_panel()
+	check(main._load_panel.visible and main._load_list.item_count == 1, "one save listed")
+	main._load_list.select(0)
+	main._on_load_selected()
+	check(main._loading != null and main._progress_panel.visible, "loading behind a progress bar")
+	var guard := 0
+	while main._loading != null and guard < 1000:
+		main._process(0.016)
+		guard += 1
+	check_eq(main.session.sim.tick, 123, "loaded tick")
+	check_eq(main.session.sim.state_hash(), want, "loaded hash")
+	check(main.toast.text.contains("state hash verified"), "verify toast: " + main.toast.text)
+	main.session.abandon_twin()
+	root.remove_child(main)
+	main.free()
+
+
+func test_onboarding_cards_have_text() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main._start_session(2, PackedStringArray(), SMALL)
+	for i in 3:
+		check(main._onboard.visible, "card %d visible" % i)
+		check(main._onboard_title.text != "" and main._onboard_body.text.length() > 40, "card %d has text" % i)
+		main._onboard_step += 1
+		main._show_onboarding()
+	check(not main._onboard.visible, "cards dismissed")
+	main.session.abandon_twin()
+	root.remove_child(main)
+	main.free()

@@ -2,9 +2,11 @@
 
 WSL has no display, so the game was only checked headless (`make test`, including `test_ui_smoke.gd`). These checks need a real window.
 
-## Running the game on Windows
+## Running the game
 
-Open the project in **Godot 4.7.2 for Windows**: *Import* → `\\wsl.localhost\Ubuntu\home\measp\projects\primordium\game\project.godot`, then press F5. If the network path is slow, copy the `game/` folder to a Windows drive first; after a `git pull`, copy it again.
+Easiest (since M6): `make export-win`, then run `build/windows/Primordium.exe`, either from WSL (`./build/windows/Primordium.exe -- --seed=31`) or by opening `\\wsl.localhost\Ubuntu\home\measp\projects\primordium\build\windows` in Explorer. WSLg also works: `godot --path game` opens a window from WSL.
+
+Alternatively, open the project in Godot 4.7.2 (*Import* → `game/project.godot`) and press F5.
 
 Playtest launch options (Godot command line, after `--`):
 
@@ -12,7 +14,7 @@ Playtest launch options (Godot command line, after `--`):
 godot.exe --path <game folder> -- --seed=31 --autostart [--mutators=fast_collapse,lean_times] [--set=key=value ...]
 ```
 
-`--set` overrides are recorded in the save header and in `summary.json` as `dev_overrides`.
+`--set` overrides are recorded in the save header and in `summary.json` as `dev_overrides`. `--speed=1..4` sets the starting speed; `--quit-on-end` exports the run and quits at the ending. F5 saves, F9 loads.
 
 ## Reaching each ending (seeds from M3 run 11, autopilot)
 
