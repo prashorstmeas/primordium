@@ -76,6 +76,16 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] WSLg screenshots: fixed onboarding text, opaque panels, card over the ocean, name dialog bet preview
 - [ ] Web preset: skipped (single-threaded web build has no Thread; the twin needs one)
 
+## M7 — Rewind and the multiverse (stretch)
+- [x] game/sim/snapshot.gd: full state incl. phylogeny, stats, event log, scheduled; var_to_bytes + zstd
+- [x] Session: snapshot every 1,000 ticks, cap 30 with thinning; branch(i) forks log, bets, snapshots; own twin
+- [x] test_multiverse.gd: round trip hash-equal at every tick (restores at 100 and 250), divergence, cap, compression
+- [x] Sabotage: skipping the RNG restore fails at tick 101
+- [x] Multiverse panel (K, ending card "Rewind…"): branch tree with outcomes/LUCA traits, rewind, switch
+- [x] UI test: rewind twice in one session, three endings listed, switch back to the original ending
+- [x] Full world: ~170 KB per snapshot, capture ~3 ms, restore ~5 ms
+- [ ] Eric: rewind twice in one session and compare endings (PLAYTEST checklist)
+
 ## Found along the way
 - Godot 4.7.2: elements of a `const X: Array[PackedStringArray]` read back as empty strings (printing the array shows them). Use an untyped const.
 - WSLg works here (DISPLAY=:0): the game can run windowed from WSL and be screenshotted. Earlier "no display" assumption was wrong.

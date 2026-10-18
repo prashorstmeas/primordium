@@ -40,4 +40,6 @@ Use speed 4 (Max) to get there quickly.
 - [ ] The LUCA checklist ticks up after the vent is off, and a streak counter appears.
 - [ ] Each ending above shows its card, explainer text, run graph, bets and "History without you" (with a progress line until the twin finishes).
 - [ ] With at least two mutators on, the card lists them; with No shelter, the Shelter button is disabled.
+- [ ] F5 saves; F9 lists saves and loads one behind a progress bar (toast says the hash was verified).
+- [ ] **M7:** play to an ending, press K, rewind to a snapshot, play that branch to its ending, rewind again (from the branch), finish, and compare the three endings in the multiverse panel; "Switch to selected branch" brings back each ending card.
 - [ ] Export (E) and "Open folder" create `timeseries.csv`, `tree.nwk`, `summary.json`, `events.json`; named clades show as internal labels when `tree.nwk` is opened in R with `ape::read.tree`.

@@ -124,6 +124,7 @@ Every ending card also shows the **prediction score** (§12.1) and the **"Histor
 | O | Cycle overlay |
 | E | Export run (Newick, CSV, event log) |
 | F5 / F9 | Save / Load (event-log replay) |
+| K | Multiverse: rewind to a snapshot, switch branches (M7) |
 
 ## 11. MVP success criteria (playtest)
 
@@ -171,3 +172,10 @@ Optional modifiers chosen on the new-run screen, stacked like difficulty levels.
 - Active mutators are stored in the save header (ARCHITECTURE §6) so a replay applies the same overrides.
 - The ending card lists the active mutators. Exact values are tuning choices: before release, each preset gets a short Python sweep (M3 harness) to confirm the win rate stays above 0 and below the default.
 
+
+## 13. Rewind and the multiverse (M7, stretch)
+
+- **Snapshots.** Every 1,000 ticks the game captures the full state (fields, cells, RNG, phylogeny, counters, cooldowns, stress zones, stats history, event log), zstd-compressed (~170 KB on the full world). At most 30 per branch are kept; over the cap, every second snapshot in the older half is dropped, so early rewinds stay possible.
+- **Rewind** (K, or "Rewind…" on the ending card) picks a snapshot of the current branch and starts a **new branch** there: the event log and bets fork at that tick, and the new branch inherits the earlier snapshots. The original branch is kept unchanged.
+- **Multiverse panel.** Branches as a tree: branch tick, outcome and, for a LUCA, its traits. "Switch to selected branch" returns to any branch, including its ending card, so endings can be compared side by side.
+- Each branch runs its own "History without you" twin (§12.2). Snapshots are in memory only; saves (F5) store the current branch's event log.
