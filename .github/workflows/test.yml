@@ -1,0 +1,67 @@
+# CI: lint, Python tests, Godot headless tests (parity, replay, save/load, multiverse, UI smoke),
+# and a check that the committed compiled params and goldens are exactly what the Python
+# reference regenerates. Same commands as local development (Makefile).
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: sim/uv.lock
+
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSLO "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q "Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" && rm -f ./*.zip
+
+      - name: Put Godot on PATH
+        run: |
+          ln -sf ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Set up Python environment
+        run: make setup
+
+      - name: Lint
+        run: make lint
+
+      - name: Compiled params and mutators are current
+        run: |
+          make params
+          git diff --exit-code -- game/data/ || { echo "::error::params.compiled.json or mutators.compiled.json is stale; run make params and commit"; exit 1; }
+
+      - name: Goldens match the Python reference
+        run: |
+          make golden
+          git diff --exit-code -- game/tests/golden/ || { echo "::error::Goldens differ from what the Python reference produces; run make golden (only after a model change in sim/)"; exit 1; }
+
+      - name: Tests (Python + Godot headless)
+        run: make test
