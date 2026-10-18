@@ -50,6 +50,11 @@ var _quit_on_end := false
 var saves_dir := Saves.DIR  # tests point this elsewhere
 var _load_params_path := ""  # tests load against the small golden world
 var _loading: RefCounted  # session being rebuilt by replay (F9), or null
+var branches: Array[Dictionary] = []  # multiverse (M7): {id, parent, tick, session}, in creation order
+var current_branch := 0
+var _mv_panel := PanelContainer.new()
+var _mv_tree := ItemList.new()
+var _mv_snaps := ItemList.new()
 var _loading_hash: Array = [-1, ""]
 var _load_panel := PanelContainer.new()
 var _load_list := ItemList.new()
@@ -101,6 +106,7 @@ func _ready() -> void:
 	_build_onboarding()
 	_build_ending()
 	_build_load_panels()
+	_build_multiverse_panel()
 	_build_new_run()
 	_show_new_run()
 	_apply_launch_args()
@@ -132,6 +138,7 @@ func _apply_launch_args() -> void:
 
 
 func _exit_tree() -> void:
+	_reset_multiverse()
 	if session != null:
 		session.abandon_twin()
 
@@ -200,14 +207,17 @@ func _on_start() -> void:
 
 
 func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "") -> void:
+	_reset_multiverse()
 	_adopt_session(Session.new(seed_value, ids, true, params_path, _dev_overrides))
+	branches.append({"id": 0, "parent": -1, "tick": 0, "session": session})
+	current_branch = 0
 	speed = _start_speed
 	_onboard_step = 0
 	_show_onboarding()
 
 
 func _adopt_session(s: RefCounted) -> void:
-	if session != null and session != s:
+	if session != null and session != s and not _in_multiverse(session):
 		session.abandon_twin()
 	session = s
 	world_view.set_sim(session.sim)
@@ -293,7 +303,8 @@ func _show_ending() -> void:
 	_update_twin_card()
 	var row := HBoxContainer.new()
 	for spec: Array in [["Play again (new seed)", _on_play_again], ["Replay this seed", _on_replay_seed],
-			["Export run [E]", _on_export], ["Open folder", _on_open_folder], ["New run screen", _show_new_run]]:
+			["Rewind… [K]", _show_multiverse], ["Export run [E]", _on_export], ["Open folder", _on_open_folder],
+			["New run screen", _show_new_run]]:
 		var b := Button.new()
 		b.text = spec[0]
 		b.pressed.connect(spec[1])
@@ -433,7 +444,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_load_panel()
 		get_viewport().set_input_as_handled()
 		return
-	if session == null or _load_panel.visible:
+	if session == null or _load_panel.visible or _mv_panel.visible:
 		return
 	match (event as InputEventKey).keycode:
 		KEY_SPACE: paused = not paused
@@ -450,6 +461,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_O: world_view.overlay = (world_view.overlay + 1) % WorldView.OVERLAYS.size()
 		KEY_E: _on_export()
 		KEY_F5: _on_save()
+		KEY_K: _show_multiverse()
 		KEY_ESCAPE:
 			world_view.selected.clear()
 			_set_mode(MODE_SELECT)
@@ -695,3 +707,130 @@ func _advance_load() -> void:
 		_show_toast("Loaded at tick %d; state hash verified. Space to resume." % s.sim.tick)
 	else:
 		_show_toast("Loaded at tick %d, but the state hash differs from the save. Please report this." % s.sim.tick)
+
+
+# --- multiverse (M7) --------------------------------------------------------------------
+
+func _in_multiverse(s: RefCounted) -> bool:
+	for b in branches:
+		if b["session"] == s:
+			return true
+	return false
+
+
+func _reset_multiverse() -> void:
+	for b in branches:
+		b["session"].abandon_twin()
+	branches.clear()
+	current_branch = 0
+
+
+func _build_multiverse_panel() -> void:
+	_panel(_mv_panel, Rect2(200, 60, 880, 600))
+	var box := VBoxContainer.new()
+	var title := Label.new()
+	title.text = "Multiverse: rewind to a snapshot to start a new branch"
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	var cols := HBoxContainer.new()
+	var left := VBoxContainer.new()
+	var lt := Label.new()
+	lt.text = "Branches"
+	left.add_child(lt)
+	_mv_tree.custom_minimum_size = Vector2(560, 470)
+	left.add_child(_mv_tree)
+	cols.add_child(left)
+	var right := VBoxContainer.new()
+	var rt := Label.new()
+	rt.text = "Snapshots of this branch"
+	right.add_child(rt)
+	_mv_snaps.custom_minimum_size = Vector2(280, 470)
+	right.add_child(_mv_snaps)
+	cols.add_child(right)
+	box.add_child(cols)
+	var row := HBoxContainer.new()
+	for spec: Array in [["Rewind to selected snapshot", _on_rewind], ["Switch to selected branch", _on_switch_branch],
+			["Close", func() -> void: _mv_panel.visible = false]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.pressed.connect(spec[1])
+		row.add_child(b)
+	box.add_child(row)
+	_mv_panel.add_child(box)
+
+
+func _branch_line(b: Dictionary, depth: int) -> String:
+	var s: RefCounted = b["session"]
+	var head := "%s%s%s" % ["    ".repeat(depth), "└ " if depth > 0 else "", "Original run" if b["id"] == 0
+			else "Branch %d from tick %d" % [b["id"], b["tick"]]]
+	var state := ""
+	match s.sim.outcome_name():
+		"RUNNING": state = "running, tick %d" % s.sim.tick
+		"WIN":
+			var l: Dictionary = s.luca_info()
+			state = "LUCA at tick %d (p %.2f, q %.2f, r %.2f)" % [s.sim.tick, l["traits"]["p"], l["traits"]["q"],
+					l["traits"]["r"]] if not l.is_empty() else "LUCA at tick %d" % s.sim.tick
+		_: state = "%s at tick %d" % [s.sim.outcome_name().capitalize(), s.sim.tick]
+	return "%s — %s%s" % [head, state, "   ◀ you are here" if b["id"] == current_branch else ""]
+
+
+func _tree_order() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var depth := {}
+	var stack: Array[int] = [0]
+	while not stack.is_empty():
+		var id: int = stack.pop_back()
+		var b: Dictionary = branches[id]
+		depth[id] = 0 if b["parent"] < 0 else depth[b["parent"]] + 1
+		out.append({"id": id, "depth": depth[id]})
+		var kids: Array[int] = []
+		for c in branches:
+			if c["parent"] == id:
+				kids.append(c["id"])
+		kids.reverse()
+		stack.append_array(kids)
+	return out
+
+
+func _show_multiverse() -> void:
+	if session == null or branches.is_empty():
+		return
+	_mv_tree.clear()
+	for row in _tree_order():
+		var i := _mv_tree.add_item(_branch_line(branches[row["id"]], row["depth"]))
+		_mv_tree.set_item_metadata(i, row["id"])
+	_mv_snaps.clear()
+	for t in session.snapshot_ticks:
+		_mv_snaps.add_item("tick %d" % t)
+	if session.snapshot_ticks.is_empty():
+		_mv_snaps.add_item("No snapshots yet (one every %d ticks)." % session.snapshot_every)
+		_mv_snaps.set_item_disabled(0, true)
+	_mv_panel.visible = true
+	paused = true
+
+
+func _on_rewind() -> void:
+	var sel := _mv_snaps.get_selected_items()
+	if sel.is_empty() or session.snapshot_ticks.is_empty():
+		_show_toast("Pick a snapshot tick first.")
+		return
+	var b: RefCounted = session.branch(sel[0])
+	var id := branches.size()
+	branches.append({"id": id, "parent": current_branch, "tick": b.branch_tick, "session": b})
+	current_branch = id
+	_mv_panel.visible = false
+	_adopt_session(b)
+	paused = true
+	_show_toast("Branch %d: rewound to tick %d. The future is open again; Space to resume." % [id, b.branch_tick])
+
+
+func _on_switch_branch() -> void:
+	var sel := _mv_tree.get_selected_items()
+	if sel.is_empty():
+		return
+	var id: int = _mv_tree.get_item_metadata(sel[0])
+	current_branch = id
+	_mv_panel.visible = false
+	_adopt_session(branches[id]["session"])
+	paused = true
+	_show_toast("Switched to %s." % ("the original run" if id == 0 else "branch %d" % id))

@@ -45,7 +45,7 @@ Open `game/project.godot` in Godot 4.7.2 and press F5 (on Windows, see `docs/PLA
 - **B** brush-select cells (wheel = size), **S** shelter, **R** relocate (then click a target), **H** heat stress (click a site), **N** name a clade (your bet that it takes over), **I** inspect, **O** cycle overlays.
 - **Space** pause, **1–4** speed (1×, 4×, 16×, Max), **E** export the run (`timeseries.csv`, `tree.nwk`, `summary.json`, `events.json`).
 
-Every ending card scores your bets and shows **"History without you"**: the same seed replayed with no actions, so you see what your choices changed.
+Every ending card scores your bets and shows **"History without you"**: the same seed replayed with no actions, so you see what your choices changed. **F5/F9** save and load; **K** opens the multiverse: rewind to any snapshot (every 1,000 ticks) to start a new branch, then compare the endings.
 
 ## Methods and the units they demonstrate (Monash Master of Health Data Analytics)
 

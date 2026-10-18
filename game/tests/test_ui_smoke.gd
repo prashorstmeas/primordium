@@ -137,3 +137,57 @@ func test_onboarding_cards_have_text() -> void:
 	main.session.abandon_twin()
 	root.remove_child(main)
 	main.free()
+
+
+func _play_out(main: Control) -> void:
+	main.paused = false
+	main.speed = 3
+	var guard := 0
+	while not main._ended and guard < 3000:
+		main._process(0.016)
+		guard += 1
+
+
+func test_rewind_twice_and_compare_endings() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main._start_session(5, PackedStringArray(), SMALL)
+	main.session.snapshot_every = 50
+	_play_out(main)
+	check(main._ended, "original run ended")
+	var first_end: int = main.session.sim.tick
+	# Rewind 1: from the original run's snapshot at tick 150.
+	main._show_multiverse()
+	check(main._mv_panel.visible and main._mv_snaps.item_count >= 3, "snapshots listed")
+	main._mv_snaps.select(2)
+	main._on_rewind()
+	check_eq(main.current_branch, 1, "now on branch 1")
+	check_eq(main.session.sim.tick, 150, "branch 1 starts at tick 150")
+	main.session.issue({"type": "RELOCATE", "cell_ids": Array(main.session.sim.cells.cell_id.slice(0, 12)), "x": 12, "y": 13})
+	_play_out(main)
+	check(main._ended, "branch 1 ended")
+	# Rewind 2: from branch 1's own latest snapshot.
+	main._show_multiverse()
+	main._mv_snaps.select(main._mv_snaps.item_count - 1)
+	main._on_rewind()
+	check_eq(main.current_branch, 2, "now on branch 2")
+	check_eq(int(main.branches[2]["parent"]), 1, "branch 2 forks from branch 1")
+	_play_out(main)
+	check(main._ended, "branch 2 ended")
+	main._show_multiverse()
+	check_eq(main._mv_tree.item_count, 3, "three branches in the tree")
+	var lines := PackedStringArray()
+	for i in main._mv_tree.item_count:
+		lines.append(main._mv_tree.get_item_text(i))
+	check(lines[0].begins_with("Original run") and lines[0].contains("tick %d" % first_end), "original line: " + lines[0])
+	check(lines[1].contains("Branch 1 from tick 150"), "branch 1 line: " + lines[1])
+	check(lines[2].contains("Branch 2 from tick") and lines[2].contains("you are here"), "branch 2 line: " + lines[2])
+	# Switch back to the original: its ending card returns.
+	main._mv_tree.select(0)
+	main._on_switch_branch()
+	main._process(0.016)
+	check(main._ended and main._ending.visible and main.session.sim.tick == first_end, "back on the original ending")
+	main._reset_multiverse()
+	root.remove_child(main)
+	main.free()

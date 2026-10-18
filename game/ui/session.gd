@@ -7,16 +7,24 @@ const Params := preload("res://sim/params.gd")
 const Sim := preload("res://sim/sim.gd")
 const Stats := preload("res://sim/stats.gd")
 const Cells := preload("res://sim/cells.gd")
+const Snapshot := preload("res://sim/snapshot.gd")
 
 const MUTATORS_PATH := "res://data/mutators.compiled.json"
 const BET_THRESHOLD := 0.5  # a bet pays if the named clade holds >= 50% of living cells (§12.1)
 const NODE_TRAITS: PackedStringArray = ["p", "q", "h", "r", "s", "m"]
+const SNAPSHOT_EVERY := 1000  # ticks (MILESTONES M7)
+const SNAPSHOT_CAP := 30
 
 var sim: Sim
 var params: RefCounted
 var run_seed: int
 var mutator_ids: PackedStringArray = []
 var dev_overrides: Dictionary = {}  # launch --set overrides (playtesting only), applied after mutators
+var params_path := ""
+var snapshot_every := SNAPSHOT_EVERY  # tests use a shorter interval on the small world
+var snapshots: Array[PackedByteArray] = []  # compressed full states, oldest first
+var snapshot_ticks := PackedInt64Array()
+var branch_tick := 0  # 0 for an original run; the rewind tick for a branch
 var disabled: PackedStringArray = []  # event types disabled by mutators
 var log_events: Array[Dictionary] = []  # every event the player issued, with its tick
 var bets: Dictionary = {}  # named node -> {name, tick, share}
@@ -64,6 +72,7 @@ func _init(seed_value: int, mutators: PackedStringArray = [], with_twin: bool = 
 	run_seed = seed_value
 	mutator_ids = mutators
 	dev_overrides = overrides
+	self.params_path = params_path
 	params = _with_dev(build_params(mutators, params_path))
 	if not mutators.is_empty():
 		var table := load_mutators()
@@ -73,10 +82,7 @@ func _init(seed_value: int, mutators: PackedStringArray = [], with_twin: bool = 
 					disabled.append(e)
 	sim = Sim.new(params, seed_value)
 	if with_twin:
-		# Its own params object, so no Dictionary is shared across threads.
-		twin = Sim.new(_with_dev(build_params(mutators, params_path)), seed_value)
-		_twin_thread = Thread.new()
-		_twin_thread.start(_twin_loop)
+		_start_twin()  # its own params object, so no Dictionary is shared across threads
 
 
 func _with_dev(p: RefCounted) -> RefCounted:
@@ -144,6 +150,8 @@ func step() -> void:
 	sim.step()
 	if had_pending:
 		_settle_bets()
+	if sim.tick % snapshot_every == 0 and sim.outcome == Stats.RUNNING and not replaying:
+		_take_snapshot()
 	_log_seen = sim.event_log.size()
 	if twin != null:
 		_twin_mutex.lock()
@@ -167,6 +175,63 @@ func _settle_bets() -> void:
 		if entry["accepted"] and not cand.is_empty():
 			bets[cand["node"]] = cand  # renaming a node replaces its bet
 	_pending_bets.clear()
+
+
+# --- snapshots and branches (M7) --------------------------------------------------------
+
+func _take_snapshot() -> void:
+	snapshots.append(Snapshot.capture(sim))
+	snapshot_ticks.append(sim.tick)
+	if snapshots.size() > SNAPSHOT_CAP:
+		_thin_snapshots()
+
+
+## Over the cap: drop every second snapshot among the older half, so early rewinds stay possible
+## in long runs while recent ones stay dense.
+func _thin_snapshots() -> void:
+	var keep_s: Array[PackedByteArray] = []
+	var keep_t := PackedInt64Array()
+	@warning_ignore("integer_division")
+	var half: int = snapshots.size() / 2
+	for i in snapshots.size():
+		if i < half and i % 2 == 1:
+			continue
+		keep_s.append(snapshots[i])
+		keep_t.append(snapshot_ticks[i])
+	snapshots = keep_s
+	snapshot_ticks = keep_t
+
+
+## A new branch from snapshot `i`: same seed, mutators and overrides; the event log, bets and
+## snapshots fork at the snapshot's tick. It gets its own twin, since it may run longer.
+func branch(i: int, with_twin: bool = true) -> RefCounted:
+	var b: RefCounted = load("res://ui/session.gd").new(run_seed, mutator_ids, false, params_path, dev_overrides)
+	var t: int = snapshot_ticks[i]
+	b.sim = Snapshot.restore(b.params, run_seed, snapshots[i])
+	b.branch_tick = t
+	b.snapshot_every = snapshot_every
+	for e in log_events:
+		if int(e["t"]) < t:
+			b.log_events.append(e.duplicate(true))
+	for node: int in bets:
+		if int(bets[node]["tick"]) < t:
+			b.bets[node] = bets[node].duplicate()
+	for j in i + 1:
+		b.snapshots.append(snapshots[j])
+		b.snapshot_ticks.append(snapshot_ticks[j])
+	b._log_seen = b.sim.event_log.size()
+	if with_twin:
+		b._start_twin()
+	return b
+
+
+func _start_twin() -> void:
+	twin = Sim.new(_with_dev(build_params(mutator_ids, params_path)), run_seed)
+	_twin_thread = Thread.new()
+	_twin_thread.start(_twin_loop)
+	_twin_mutex.lock()
+	_twin_target = sim.tick
+	_twin_mutex.unlock()
 
 
 # --- bets ------------------------------------------------------------------------------
