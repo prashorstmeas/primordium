@@ -325,28 +325,72 @@ func save_log() -> Dictionary:
 
 
 ## Rebuild a session from a save document by replaying its events up to `to_tick`
-## (-1 = until the run ends). No twin. Bets are recomputed exactly as in the original run.
+## (-1 = until the run ends). Blocking; see begin_replay/advance_replay for the UI version.
 static func replay(doc: Dictionary, to_tick: int = -1, params_path: String = "") -> RefCounted:
+	var s: RefCounted = begin_replay(doc, to_tick, params_path, false)
+	assert(s != null, replay_error)
+	while not s.advance_replay(1 << 30):
+		pass
+	return s
+
+
+static var replay_error := ""  # why the last begin_replay returned null
+
+var _replay_by_tick: Dictionary = {}
+var _replay_to := -1
+var replaying := false
+
+
+## Start a replay (ARCHITECTURE §6): a fresh session with the save's seed, mutators and dev
+## overrides; events are re-issued at their own ticks as advance_replay steps. Returns null (and
+## sets replay_error) if the save was made with different params.
+static func begin_replay(doc: Dictionary, to_tick: int = -1, params_path: String = "",
+		with_twin: bool = false) -> RefCounted:
 	var ids := PackedStringArray(doc.get("mutators", []))
 	var dev: Dictionary = doc.get("dev_overrides", {})
-	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, false, params_path, dev)
+	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, with_twin, params_path, dev)
 	var want := String(doc.get("params_sha256", ""))
-	assert(want == "" or want == s.params.compiled_sha256,
-			"save was made with different params (%s); replay would diverge" % want)
-	var by_tick := {}
+	if want != "" and want != s.params.compiled_sha256:
+		replay_error = "This save was made with different params; replaying it would diverge."
+		s.abandon_twin()
+		return null
 	for e: Dictionary in doc["events"]:
 		var t := int(e["t"])
-		if not by_tick.has(t):
-			by_tick[t] = []
-		by_tick[t].append(e)
-	while s.sim.outcome == Stats.RUNNING and (to_tick < 0 or s.sim.tick < to_tick):
-		if by_tick.has(s.sim.tick):
-			for e: Dictionary in by_tick[s.sim.tick]:
-				var evt := e.duplicate(true)
-				evt.erase("t")
-				s.issue(evt)
-		s.step()
+		if not s._replay_by_tick.has(t):
+			s._replay_by_tick[t] = []
+		s._replay_by_tick[t].append(e)
+	s._replay_to = to_tick
+	s.replaying = true
 	return s
+
+
+func _reissue(t: int) -> void:
+	if not _replay_by_tick.has(t):
+		return
+	for e: Dictionary in _replay_by_tick[t]:
+		var evt := e.duplicate(true)
+		evt.erase("t")
+		issue(evt)
+	_replay_by_tick.erase(t)
+
+
+## Step the replay for up to `budget_ms`. Returns true when it has reached its target tick (or the
+## run ended). Events issued at the target tick itself (queued but not yet applied when the save
+## was made) are re-issued too, so they apply on the next step exactly as in the original run.
+func advance_replay(budget_ms: int) -> bool:
+	if not replaying:
+		return true
+	var t0 := Time.get_ticks_msec()
+	while sim.outcome == Stats.RUNNING and (_replay_to < 0 or sim.tick < _replay_to):
+		_reissue(sim.tick)
+		step()
+		if Time.get_ticks_msec() - t0 >= budget_ms:
+			return false
+	if sim.outcome == Stats.RUNNING:
+		_reissue(sim.tick)
+	replaying = false
+	_replay_by_tick.clear()
+	return true
 
 
 func summary() -> Dictionary:
