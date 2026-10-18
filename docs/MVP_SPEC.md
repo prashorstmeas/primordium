@@ -90,7 +90,7 @@ Each card has a title, two or three short paragraphs, the run's key graph (popul
 - **Error catastrophe.** Eigen's error threshold: the longest genome a lineage can maintain shrinks as the per-site copying error rate grows. Fidelity costs energy but makes complexity possible.
 - **Timeout.** Neutral. Suggest trying shelter or relocation earlier. Add one line on the cost of protection: shelter saves lineages, but over-protected lineages stop purging broken genes (selection that can't see genome quality can't improve it).
 
-Every ending card also shows the **prediction score** (§12.1) and the **"History without you"** comparison (§12.2).
+Every ending card also shows the **prediction score** (§12.1) and the **"History without you"** comparison (§12.2). Its facts line ends with the run's final `state_hash`, so any build (Windows, Web) can be checked against the Python reference for the same seed and events.
 
 ## 9. Screen layout (1280 × 720 base, stretch mode `canvas_items`)
 
@@ -152,7 +152,7 @@ Three mechanics that give each run a goal beyond survival, a payoff at the end, 
 
 Each run also simulates a **twin**: the same seed and params with an empty event log.
 
-- The twin runs as a separate `Sim` instance on a background worker, started with the main run, never ahead of the main run's tick, and stopped at the main run's end tick (ARCHITECTURE §3 rule 2 allows this; each `Sim` remains single-threaded).
+- The twin runs as a separate `Sim` instance on a background worker, started with the main run, never ahead of the main run's tick, and stopped at the main run's end tick (ARCHITECTURE §3 rule 2 allows this; each `Sim` remains single-threaded). Without threads (the Web build) it is stepped on the main thread in the time left in each frame (ARCHITECTURE §10), with the same result.
 - The ending card shows both outcomes side by side ("With you: LUCA at tick 21,400 · Without you: extinct at tick 9,350"), plus the two population curves on the run graph.
 - If the player issued no accepted events, the card says so instead ("You let evolution run alone").
 - If the twin hasn't caught up when the run ends, the card shows a progress bar and fills in when it finishes.

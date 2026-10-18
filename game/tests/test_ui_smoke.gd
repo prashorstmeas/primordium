@@ -4,6 +4,7 @@ extends "res://tests/base_test.gd"
 ## checks the twin comparison and export. Visual correctness stays on Eric's manual checklist.
 
 const SMALL := "res://tests/golden/params_small.compiled.json"
+const Session := preload("res://ui/session.gd")
 
 
 func test_main_scene_full_run() -> void:
@@ -191,3 +192,56 @@ func test_rewind_twice_and_compare_endings() -> void:
 	main._reset_multiverse()
 	root.remove_child(main)
 	main.free()
+
+
+## M8: the Web build has no system fonts to fall back on, so every non-ASCII character the UI
+## can show must be in Godot's built-in font, or it renders as a box.
+func test_ui_text_glyphs_in_builtin_font() -> void:
+	var font := ThemeDB.fallback_font
+	var paths := PackedStringArray()
+	for f in DirAccess.get_files_at("res://ui"):
+		if f.ends_with(".gd"):
+			paths.append("res://ui/" + f)
+	for f in DirAccess.get_files_at("res://data"):
+		if f.ends_with(".json"):
+			paths.append("res://data/" + f)
+	check(paths.size() > 5, "found UI scripts and data files")
+	for path in paths:
+		var text := FileAccess.get_file_as_string(path)
+		for i in text.length():
+			var c := text.unicode_at(i)
+			if c > 127 and not font.has_char(c):
+				check(false, "%s: U+%04X (%s) is missing from the built-in font" % [path, c, char(c)])
+
+
+## M8: with no threads (Web) the main scene steps the twin itself. It must never run ahead, and
+## the ending card must fill in the comparison once the twin catches up, with no finish_twin().
+func test_inline_twin_fills_ending_card() -> void:
+	var was: bool = Session.inline_twin
+	Session.inline_twin = true
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	root.add_child(main)
+	main._start_session(6, PackedStringArray(), SMALL)
+	check(main.session.twin_is_inline(), "twin runs inline")
+	main._process(0.1)
+	main._on_action("STRESS")
+	main._on_site_clicked(8, 10, MOUSE_BUTTON_LEFT)
+	main.speed = 3
+	var guard := 0
+	var ahead := false
+	while not main._ended and guard < 2000:
+		main._process(0.016)
+		ahead = ahead or main.session.twin.tick > main.session.sim.tick
+		guard += 1
+	check(main._ended and main._ending.visible, "ending card shown")
+	check(not ahead, "inline twin never ahead of the main run")
+	guard = 0
+	while not main._twin_label.text.begins_with("With you:") and guard < 2000:
+		main._process(0.016)
+		guard += 1
+	check(main._twin_label.text.begins_with("With you:"), "twin comparison filled in: " + main._twin_label.text)
+	check_eq(main.session.twin.tick, main.session.sim.tick, "twin stopped at the main run's end tick")
+	root.remove_child(main)
+	main.free()
+	Session.inline_twin = was

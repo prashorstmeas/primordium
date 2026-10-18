@@ -114,7 +114,7 @@ func refresh(speed_text: String, mode_text: String) -> void:
 static func _checklist(K: Dictionary, row: Dictionary, n: int) -> String:
 	var vent_off: bool = not row.is_empty() and float(row["vent"]) == 0.0
 	var lines := PackedStringArray(["LUCA checklist" + ("" if vent_off else " (after vent off)")])
-	var ok := func(cond: bool) -> String: return "✓" if cond else "·"
+	var ok := func(cond: bool) -> String: return "√" if cond else "·"
 	if row.is_empty() or n == 0:
 		return "\n".join(lines)
 	lines.append("%s cells ≥ %d" % [ok.call(n >= int(K["min_pop"])), K["min_pop"]])

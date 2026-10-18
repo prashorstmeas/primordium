@@ -149,3 +149,32 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 **Accept**
 - The snapshot round-trip test passes. Eric can rewind twice in one session and compare the endings.
+
+---
+
+## - [ ] M8 — Web build (approved by Eric 18/10/2026)
+
+**Read:** `REQUIREMENTS.md` §5; `ARCHITECTURE.md` §3, §6, §10, §11; `MVP_SPEC.md` §8, §12.2, §13; this section.
+
+**Why:** M6 skipped the Web preset because the "History without you" twin runs on a `Thread`, which a single-threaded Web export doesn't support. The Web target stays single-threaded so it needs no cross-origin isolation headers (`REQUIREMENTS.md` §5) and can be hosted on any static host.
+
+**Build**
+- **Twin without threads.** `session.gd` runs the twin cooperatively on the main thread when `OS.has_feature("threads")` is false (or `--twin=inline`, so desktop tests can force it). Each frame, `main.gd` gives the twin what's left of the 12 ms step budget after the main run, still never ahead of the main run's tick. The thread path stays the default on desktop. This is UI code only: each `Sim` is still stepped by one caller, so the determinism contract (`ARCHITECTURE.md` §3) is unchanged. Update `MVP_SPEC.md` §12.2 ("background worker") and `ARCHITECTURE.md` §10 (frame loop) in the same change.
+- **Export preset "Web"** in `export_presets.cfg`: threads off, `gl_compatibility` (no renderer change), `data/*.json` included, `tests/*` excluded. `make export-web` (target already in the `Makefile`) → `build/web/index.html`. Add `make serve-web`, which serves `build/web/` with `python3 -m http.server` for local testing (no new dependency).
+- **Files in the browser.** `user://` is IndexedDB on the Web, so:
+  - F5/F9 saves work as on desktop and survive a page reload.
+  - "Export run" also offers the run folder (`timeseries.csv`, `tree.nwk`, `summary.json`, `events.json`) as one `.zip` download via `JavaScriptBridge.download_buffer`. "Open folder" is hidden on the Web.
+- **Show the final hash.** The ending card's details show the final `state_hash`, so a browser run can be checked against Python without a console.
+- **Tests:** `test_variety.gd` gains a check that a twin run inline (`--twin=inline`) and a twin run on a thread end with the same final hash and outcome, and that the inline twin never passes the main run's tick.
+
+**Accept**
+- `make test` and `make parity` pass, including the inline-twin test.
+- `make export-web` exits 0 on a clean checkout with the Web export templates installed.
+- In desktop Chrome, Edge and Firefox (current versions) on Eric's laptop, served by `make serve-web`:
+  - Seed 31 played to the end at Max speed finishes with the **same outcome, end tick and final `state_hash` as Python** (`make run SEED=31`). This is the same check the Windows `.exe` passed in M6.
+  - An ending card shows the twin's outcome and curve, filled in by the inline twin.
+  - Save with F5, reload the page, load with F9: the state hash equals the hash at save time.
+  - "Export run" downloads a `.zip` whose `tree.nwk` matches the one from the desktop build for the same seed and events.
+  - Rewind (K) works at least once.
+- **Performance (Eric to confirm the numbers):** at 1× with the twin running, the game holds 10 ticks/s on the main run at ≥ 30 fps with ~2,000 cells. Record the Max-speed ticks/s per browser in `docs/TUNING_LOG.md`. If 1× can't be held, follow `ARCHITECTURE.md` §11 and stop and report. Don't drop the twin or reduce the world on the Web without Eric's approval.
+- Update `REQUIREMENTS.md` §5: the Web row changes from "optional (M6)" to the tested browsers.

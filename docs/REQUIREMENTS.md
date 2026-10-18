@@ -57,7 +57,7 @@ The MVP doesn't need the GPU for simulation: the authoritative sim runs on the C
 | Platform | Requirement | MVP status |
 |---|---|---|
 | Windows 10/11 64-bit | x86-64 CPU, GPU with OpenGL 3.3, 4 GB RAM, ~200 MB disk | **target** |
-| Web | Current desktop Chrome, Edge or Firefox with WebGL 2; single-threaded export (no special server headers) | optional (M6) |
+| Web | Current desktop Chrome, Edge or Firefox with WebGL 2; single-threaded export (no special server headers), twin runs inline | M8: `make export-web`, `make serve-web`; seed 31 matches Python in headless Chromium; Eric's browser checks pending |
 | Linux x86-64 | same as Windows | free to add later (same export flow) |
 | macOS | needs Apple hardware for signing and notarisation | deferred |
 | Mobile | — | out of scope |

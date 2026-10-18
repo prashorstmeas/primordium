@@ -89,7 +89,7 @@ func refresh(cmap: Dictionary) -> void:
 		var bet: Dictionary = session.bets.get(node, {})
 		var bet_text := ""
 		if not bet.is_empty():
-			bet_text = "   bet at %d%% → pays %d if ≥ 50%%" % [roundi(100.0 * bet["share"]),
+			bet_text = "   bet at %d%%, pays %d if ≥ 50%%" % [roundi(100.0 * bet["share"]),
 					roundi(100.0 * (1.0 - float(bet["share"])))]
 		lab.text = "%s   %d cells (%d%%)   p %.2f  q %.2f%s" % [sim.phylo.names[node], c,
 				roundi(100.0 * c / maxi(n, 1)), sum_p[i] / maxi(c, 1), sum_q[i] / maxi(c, 1), bet_text]

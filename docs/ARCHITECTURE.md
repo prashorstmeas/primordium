@@ -90,7 +90,7 @@ The UI reads `Sim` state but never writes to it except through `queue_event`.
 Applies to `sim/src/primordium_sim/` and `game/sim/`:
 
 1. Use the simulation RNG only (§4.1). No `random`, `numpy.random`, `randf`, `randi` or `RandomNumberGenerator`.
-2. No wall-clock time, frame delta or threading inside the core. A whole `Sim` instance may run on a worker thread (e.g. the "History without you" twin, MVP_SPEC §12.2) as long as nothing else touches it there; each instance stays single-threaded.
+2. No wall-clock time, frame delta or threading inside the core. A whole `Sim` instance may run on a worker thread (e.g. the "History without you" twin, MVP_SPEC §12.2) as long as nothing else touches it there; each instance stays single-threaded. Without threads (the Web build) the twin is stepped on the main thread between frames instead, which gives the same states.
 3. Binary64 everywhere. No float32 types (`Vector2`, `Color`, `PackedFloat32Array`) in the core.
 4. No `exp`, `log`, `pow`, trigonometric or hyperbolic functions. `sqrt`, `min`, `max`, `floor` and `+ − × ÷` are correctly rounded and allowed. Write `min`/`max` out as comparisons with Python's tie rule (`min(a, b) = b if b < a else a`); Godot 4.7.2's `minf`/`maxf` return −0.0 on a ±0 tie in either order, so don't use them in the core.
 5. Float literals in code must be exactly representable (integers, powers of two such as `0.5`). Every other constant comes from compiled params, because decimal parsing can differ between Python and Godot.
@@ -217,7 +217,7 @@ All `(dx, dy)` with `|dx| ≤ 3` and `|dy| ≤ 3`, sorted by key `(dx*dx + dy*dy
 | `summary.json` | both | seed, params hash, outcome, end tick, LUCA node (id, gen, birth tick, traits), final `state_hash` |
 | `events.json` | game | the event log (§6) |
 
-The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python writes to `--out`.
+The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python writes to `--out`. In the Web build `user://` is the browser's IndexedDB, so "Export run" also downloads the four files as `<same name>.zip` (one folder inside), and "Open folder" is hidden.
 
 ## 9. Golden files and parity
 
@@ -233,6 +233,7 @@ The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python write
 
 - **Renderer:** `gl_compatibility` (OpenGL 3.3 / WebGL 2), so web export stays possible. 2D only.
 - **Frame loop** (`ui/main.gd`, `_process`): accumulate `ticks_due += speed_tps * delta`. Call `sim.step()` while `ticks_due ≥ 1` and the time spent this frame is under 12 ms (measured in UI code only). Drop any backlog older than 1 second. At Max speed, step until the budget is used.
+- **Inline twin** (no thread support, i.e. the single-threaded Web export, or `--twin=inline`): the twin is stepped by `session.step_twin(ms)`, never past the main run's tick. Each frame a twin that is behind steps first for up to 6 ms, then the main run uses the rest of the 12 ms, then the twin gets whatever is left. At Max speed both advance at about the same rate. After the run ends, the twin gets the full 12 ms per frame until it catches up, and "Export run" waits for it rather than blocking the page. Only the current branch's twin advances; another branch's twin resumes when the player switches back to it.
 - **World view:** overlay = 64 × 64 `Image` (RGB8) built from a `PackedByteArray` and pushed to an `ImageTexture` once per frame when the tick or overlay changed, drawn with nearest filtering at 9 px per site. Cells = one `MultiMeshInstance2D` with per-instance colour.
 - **Input → events:** UI builds the event dictionary, calls `sim.queue_event`, and appends it to the session log.
 

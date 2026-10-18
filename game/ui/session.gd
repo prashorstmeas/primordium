@@ -32,8 +32,12 @@ var _pending_bets: Array[Dictionary] = []  # NAME_CLADE issued this tick, awaiti
 var _log_seen := 0  # sim.event_log entries already processed
 
 # Twin ("History without you"): its own Sim on a worker thread, never ahead of the main run.
+# Without thread support (single-threaded Web export) or with --twin=inline, the twin is
+# stepped inline instead: the UI calls step_twin() with what is left of each frame's budget.
+static var inline_twin := not OS.has_feature("threads") or OS.get_cmdline_user_args().has("--twin=inline")
 var twin: Sim
 var _twin_thread: Thread
+var _twin_inline := false  # true while an inline twin is still running
 var _twin_mutex := Mutex.new()
 var _twin_target := 0
 var _twin_stop := false
@@ -227,11 +231,14 @@ func branch(i: int, with_twin: bool = true) -> RefCounted:
 
 func _start_twin() -> void:
 	twin = Sim.new(_with_dev(build_params(mutator_ids, params_path)), run_seed)
-	_twin_thread = Thread.new()
-	_twin_thread.start(_twin_loop)
 	_twin_mutex.lock()
 	_twin_target = sim.tick
 	_twin_mutex.unlock()
+	if inline_twin:
+		_twin_inline = true
+		return
+	_twin_thread = Thread.new()
+	_twin_thread.start(_twin_loop)
 
 
 # --- bets ------------------------------------------------------------------------------
@@ -314,6 +321,26 @@ func _twin_loop() -> void:
 			OS.delay_msec(5)
 
 
+## Step an inline twin towards the main run's tick for up to `budget_ms` (a no-op for a
+## threaded twin). Returns true while it is still behind the main run.
+func step_twin(budget_ms: int) -> bool:
+	if not _twin_inline:
+		return false
+	var t0 := Time.get_ticks_msec()
+	while twin.tick < _twin_target and twin.outcome == Stats.RUNNING \
+			and Time.get_ticks_msec() - t0 < budget_ms:
+		twin.step()
+	_twin_tick = twin.tick
+	if twin.outcome != Stats.RUNNING or (_twin_stop and twin.tick >= _twin_target):
+		_twin_inline = false
+	return _twin_inline and twin.tick < _twin_target
+
+
+## True if this session's twin runs inline and needs step_twin() calls.
+func twin_is_inline() -> bool:
+	return _twin_inline
+
+
 ## Twin progress as [twin tick, target tick].
 func twin_progress() -> PackedInt64Array:
 	_twin_mutex.lock()
@@ -324,7 +351,7 @@ func twin_progress() -> PackedInt64Array:
 
 ## Ask the twin to stop at the main run's current tick (non-blocking). Call when the run ends.
 func request_twin_finish() -> void:
-	if _twin_thread == null:
+	if _twin_thread == null and not _twin_inline:
 		return
 	_twin_mutex.lock()
 	_twin_target = sim.tick
@@ -336,6 +363,9 @@ func request_twin_finish() -> void:
 func poll_twin() -> bool:
 	if twin == null:
 		return false
+	if _twin_inline:
+		step_twin(0)  # steps nothing; retires a twin that is already done
+		return not _twin_inline
 	if _twin_thread == null:
 		return true
 	if _twin_thread.is_alive():
@@ -348,6 +378,8 @@ func poll_twin() -> bool:
 ## Finish the twin at the main run's current tick and wait for it (blocking; tests and export).
 func finish_twin() -> void:
 	request_twin_finish()
+	while _twin_inline:
+		step_twin(1 << 30)
 	if _twin_thread != null:
 		_twin_thread.wait_to_finish()
 		_twin_thread = null
@@ -355,6 +387,7 @@ func finish_twin() -> void:
 
 ## Stop the twin without waiting for it to catch up (quitting mid-run).
 func abandon_twin() -> void:
+	_twin_inline = false
 	if _twin_thread == null:
 		return
 	_twin_mutex.lock()
@@ -477,7 +510,7 @@ func summary() -> Dictionary:
 
 
 func twin_summary() -> Variant:
-	if twin == null or _twin_thread != null:
+	if twin == null or _twin_thread != null or _twin_inline:
 		return null
 	return {"outcome": twin.outcome_name(), "end_tick": twin.tick, "luca": luca_info(twin),
 			"state_hash": twin.state_hash()}
@@ -508,6 +541,24 @@ func export(dir: String = "") -> String:
 	f.store_string(JSON.stringify(save_log(), " ") + "\n")
 	f.close()
 	return dir
+
+
+## The files of an exported run directory as one .zip (for the Web build, which downloads it).
+## Built at <dir>.zip next to the directory, then read back.
+static func zip_dir(dir: String) -> PackedByteArray:
+	var path := dir + ".zip"
+	var zip := ZIPPacker.new()
+	var err := zip.open(path)
+	assert(err == OK, "cannot write " + path)
+	var prefix := dir.get_file() + "/"
+	var names := DirAccess.get_files_at(dir)
+	names.sort()
+	for name in names:
+		zip.start_file(prefix + name)
+		zip.write_file(FileAccess.get_file_as_bytes(dir + "/" + name))
+		zip.close_file()
+	zip.close()
+	return FileAccess.get_file_as_bytes(path)
 
 
 static func _csv_value(v: Variant) -> String:
