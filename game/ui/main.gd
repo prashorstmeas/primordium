@@ -302,9 +302,12 @@ func _show_ending() -> void:
 	_ending_body.add_child(_ending_plot)
 	_update_twin_card()
 	var row := HBoxContainer.new()
-	for spec: Array in [["Play again (new seed)", _on_play_again], ["Replay this seed", _on_replay_seed],
+	var specs: Array = [["Play again (new seed)", _on_play_again], ["Replay this seed", _on_replay_seed],
 			["Rewind… [K]", _show_multiverse], ["Export run [E]", _on_export], ["Open folder", _on_open_folder],
-			["New run screen", _show_new_run]]:
+			["New run screen", _show_new_run]]
+	if OS.has_feature("web"):
+		specs.remove_at(4)  # user:// is IndexedDB in the browser; Export downloads a .zip instead
+	for spec: Array in specs:
 		var b := Button.new()
 		b.text = spec[0]
 		b.pressed.connect(spec[1])
@@ -316,7 +319,8 @@ func _show_ending() -> void:
 func _facts_text() -> String:
 	var lines := PackedStringArray()
 	var sim: RefCounted = session.sim
-	lines.append("Seed %d · ended at tick %d" % [session.run_seed, sim.tick])
+	lines.append("Seed %d · ended at tick %d · final state hash %s" % [session.run_seed, sim.tick,
+			sim.state_hash()])
 	if not session.mutator_ids.is_empty():
 		var table := Session.load_mutators()
 		var names := PackedStringArray()
@@ -335,7 +339,7 @@ func _facts_text() -> String:
 	else:
 		lines.append("Bets (pays if the clade holds ≥ 50% of cells at the end):")
 		for b in bets:
-			lines.append("  %s · named at tick %d with %d%% → ended with %d%% → %d points" % [b["name"],
+			lines.append("  %s · named at tick %d with %d%%, ended with %d%%: %d points" % [b["name"],
 					b["tick"], roundi(100.0 * b["share"]), roundi(100.0 * b["final_share"]), b["payout"]])
 		lines.append("  Total: %d points" % session.bet_total())
 	return "\n".join(lines)
@@ -384,8 +388,16 @@ func _on_export() -> void:
 	if session == null:
 		return
 	if session.sim.outcome != Stats.RUNNING:
+		if session.twin_is_inline() and not session.poll_twin():
+			_show_toast("History without you is still simulating; export when it has finished.")
+			return  # finishing an inline twin here would freeze the page until it catches up
 		session.finish_twin()
 	_last_export = session.export()
+	if OS.has_feature("web"):
+		var name := _last_export.get_file() + ".zip"
+		JavaScriptBridge.download_buffer(Session.zip_dir(_last_export), name, "application/zip")
+		_show_toast("Downloaded " + name)
+		return
 	_show_toast("Exported to " + ProjectSettings.globalize_path(_last_export))
 
 
@@ -570,10 +582,16 @@ func _process(delta: float) -> void:
 	if session == null:
 		return
 	if _ended:
-		if _ending.visible and session.twin != null and session.twin_summary() == null:
+		var waiting: bool = session.twin != null and session.twin_summary() == null
+		session.step_twin(FRAME_BUDGET_MS)  # an inline twin may finish here, so check before it
+		if _ending.visible and waiting:
 			_update_twin_card()
 		return
 	var t0 := Time.get_ticks_msec()
+	# An inline twin (no threads) that is behind steps first, for up to half the frame budget, so
+	# it keeps pace at Max speed instead of leaving a long catch-up for the ending card.
+	@warning_ignore("integer_division")
+	session.step_twin(FRAME_BUDGET_MS / 2)
 	if not paused:
 		var tps: float = SPEEDS[speed]
 		if tps < 0.0:
@@ -585,6 +603,7 @@ func _process(delta: float) -> void:
 					and session.sim.outcome == Stats.RUNNING:
 				session.step()
 				ticks_due -= 1.0
+	session.step_twin(FRAME_BUDGET_MS - (Time.get_ticks_msec() - t0))
 	_report_rejections()
 	if session.sim.tick >= int(session.params.values["stage1_end"]):
 		_onboard.visible = false
@@ -610,8 +629,8 @@ func _process(delta: float) -> void:
 		if _quit_on_end:
 			session.finish_twin()
 			var dir := session.export()
-			print("primordium: %s at tick %d; exported to %s" % [session.sim.outcome_name(), session.sim.tick,
-					ProjectSettings.globalize_path(dir)])
+			print("primordium: %s at tick %d, state hash %s; exported to %s" % [session.sim.outcome_name(),
+					session.sim.tick, session.sim.state_hash(), ProjectSettings.globalize_path(dir)])
 			get_tree().quit()
 
 
@@ -701,6 +720,8 @@ func _advance_load() -> void:
 	_progress_panel.visible = false
 	_adopt_session(s)
 	paused = true
+	print("primordium: loaded seed %d at tick %d, state hash %s (save: %s)" % [s.run_seed, s.sim.tick,
+			s.sim.state_hash(), _loading_hash[1] if _loading_hash[1] != "" else "no sidecar"])
 	if _loading_hash[1] == "":
 		_show_toast("Loaded at tick %d (no .hash sidecar to verify against). Space to resume." % s.sim.tick)
 	elif s.sim.state_hash() == _loading_hash[1]:
@@ -761,7 +782,7 @@ func _build_multiverse_panel() -> void:
 
 func _branch_line(b: Dictionary, depth: int) -> String:
 	var s: RefCounted = b["session"]
-	var head := "%s%s%s" % ["    ".repeat(depth), "└ " if depth > 0 else "", "Original run" if b["id"] == 0
+	var head := "%s%s%s" % ["    ".repeat(depth), "» " if depth > 0 else "", "Original run" if b["id"] == 0
 			else "Branch %d from tick %d" % [b["id"], b["tick"]]]
 	var state := ""
 	match s.sim.outcome_name():
@@ -771,7 +792,7 @@ func _branch_line(b: Dictionary, depth: int) -> String:
 			state = "LUCA at tick %d (p %.2f, q %.2f, r %.2f)" % [s.sim.tick, l["traits"]["p"], l["traits"]["q"],
 					l["traits"]["r"]] if not l.is_empty() else "LUCA at tick %d" % s.sim.tick
 		_: state = "%s at tick %d" % [s.sim.outcome_name().capitalize(), s.sim.tick]
-	return "%s — %s%s" % [head, state, "   ◀ you are here" if b["id"] == current_branch else ""]
+	return "%s — %s%s" % [head, state, "   (you are here)" if b["id"] == current_branch else ""]
 
 
 func _tree_order() -> Array[Dictionary]:

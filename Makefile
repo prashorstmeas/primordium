@@ -4,11 +4,12 @@ UV    ?= uv
 SEED  ?= 1
 SEEDS ?= 1:50
 JOBS  ?= 8
+PORT  ?= 8060
 
 PY       := cd sim && $(UV) run --frozen
 GD_TESTS := $(GODOT) --headless --path game -s res://tests/run_tests.gd
 
-.PHONY: setup params test test-py test-godot golden parity run sweep bench export-win export-web lint \
+.PHONY: setup params test test-py test-godot golden parity run sweep bench export-win export-web serve-web lint \
         check-godot godot-import
 
 setup:
@@ -62,6 +63,11 @@ export-win: godot-import
 export-web: godot-import
 	mkdir -p build/web
 	$(GODOT) --headless --path game --export-release "Web" $(CURDIR)/build/web/index.html
+
+# Single-threaded Web export: no cross-origin isolation headers needed, so any static server works.
+serve-web:
+	@test -f build/web/index.html || { echo "error: run 'make export-web' first" >&2; exit 1; }
+	python3 -m http.server $(PORT) --bind 127.0.0.1 --directory build/web
 
 lint:
 	$(PY) ruff check src tests ../tools

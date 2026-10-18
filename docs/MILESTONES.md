@@ -152,7 +152,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M8 — Web build (draft, 18/10/2026: needs Eric's approval before work starts)
+## - [ ] M8 — Web build (approved by Eric 18/10/2026)
 
 **Read:** `REQUIREMENTS.md` §5; `ARCHITECTURE.md` §3, §6, §10, §11; `MVP_SPEC.md` §8, §12.2, §13; this section.
 

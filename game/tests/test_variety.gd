@@ -64,6 +64,62 @@ func test_twin_equals_fresh_no_event_run() -> void:
 	check(s.twin_summary() != null, "twin summary available")
 
 
+## M8: without threads (Web) the twin runs inline. It must end exactly like the threaded twin,
+## and it must never step past the main run's tick.
+func test_inline_twin_matches_threaded_twin() -> void:
+	var was := Session.inline_twin
+	var ends: Array[Dictionary] = []
+	for inline in [false, true]:
+		Session.inline_twin = inline
+		var s := Session.new(2, [], true, SMALL)
+		check_eq(s.twin_is_inline(), inline, "twin mode")
+		var ahead := false
+		while s.sim.tick < 250 and s.sim.outcome == 0:
+			if s.sim.tick == 20:
+				s.issue({"type": "SHELTER", "cell_ids": Array(s.sim.cells.cell_id.slice(0, 10))})
+			s.step()
+			if inline and s.sim.tick % 7 == 0:
+				s.step_twin(1 << 30)
+				ahead = ahead or s.twin.tick > s.sim.tick
+				check_eq(s.twin.tick, s.sim.tick, "inline twin caught up at tick %d" % s.sim.tick)
+		check(not ahead, "inline twin never ahead of the main run")
+		if inline:
+			check(s.twin_summary() == null, "no twin summary while the inline twin is live")
+		s.finish_twin()
+		check(s.poll_twin(), "twin finished")
+		check(not s.twin_is_inline(), "inline twin retired")
+		ends.append(s.twin_summary())
+	Session.inline_twin = was
+	check_eq(ends[1]["state_hash"], ends[0]["state_hash"], "inline and threaded twins end with the same hash")
+	check_eq(ends[1]["outcome"], ends[0]["outcome"], "same outcome")
+	check_eq(ends[1]["end_tick"], ends[0]["end_tick"], "same end tick")
+	var fresh := Sim.new(Session.new(2, [], false, SMALL).params, 2)
+	fresh.run(int(ends[1]["end_tick"]))
+	check_eq(ends[1]["state_hash"], fresh.state_hash(), "inline twin equals a fresh no-event run")
+
+
+## M8: the Web build downloads an export as one .zip; every file must round-trip unchanged.
+func test_export_zip_round_trip() -> void:
+	var s := Session.new(1, [], false, SMALL)
+	s.run_until(60)
+	var dir := s.export("user://test_zip_export")
+	var bytes := Session.zip_dir(dir)
+	check(bytes.size() > 0, "zip not empty")
+	var r := ZIPReader.new()
+	check_eq(r.open(dir + ".zip"), OK, "zip opens")
+	var files := PackedStringArray()
+	for f in r.get_files():
+		if not f.ends_with("/"):  # ZIPPacker adds the directory entry itself
+			files.append(f)
+	check_eq(files.size(), 4, "four files")
+	for name in ["timeseries.csv", "tree.nwk", "summary.json", "events.json"]:
+		var inner: String = "test_zip_export/" + name
+		check(files.has(inner), "has " + inner)
+		if files.has(inner):
+			check(r.read_file(inner) == FileAccess.get_file_as_bytes(dir + "/" + name), name + " unchanged")
+	r.close()
+
+
 func test_mutators_survive_save_and_load() -> void:
 	var ids: PackedStringArray = ["fast_collapse", "lean_times"]
 	var s := Session.new(3, ids, false, SMALL)
