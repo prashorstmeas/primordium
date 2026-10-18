@@ -241,5 +241,7 @@ Default on the same seeds: 18.75% (3/16, seeds 1–16 of run 11) and 34% (17/50,
 | 3 | Lean | `beta_locus` 0.16 | 16 | 0% | cliff between 0.16 and 0.17 |
 | 4 | **Sloppy copiers** | `mu_max` 0.02, `trait_mut_scale` 15 | 50 | **14%** | ✅ (17 → 7 wins of 50) |
 | 4 | **Lean times** | `beta_locus` 0.17 | 50 | **16%** | ✅ (17 → 8 of 50); note the cliff just below |
+| 4 | **Fast collapse** | `wane_ticks` 800 | 50 | **24%** | ✅ (17 → 12 of 50); the mildest preset |
+| 4 | **Crowded vent** | `k_per_site` 2 | 50 | **16%** | ✅ (17 → 8 of 50) |
 
 No shelter has no parameter overrides; it removes the strongest lever (shelter policy 52% vs autopilot 34% on 50 seeds, run 11).

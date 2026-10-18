@@ -63,7 +63,7 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] run_tests.gd runs tests on the first frame (nothing is in the tree during _initialize)
 - [x] docs/PLAYTEST_M5.md: Windows launch, seeds/overrides per ending, manual checklist
 - [x] Mutator sweeps: all five pass (sloppy 14%, lean 16% on 50 seeds; fast, crowded 12.5% on 16)
-- [ ] Optional: 50-seed confirmation of fast_collapse, crowded_vent (runs/tuning/mut50_*)
+- [x] 50-seed confirmation: fast_collapse 24%, crowded_vent 16% (default 34%)
 - [ ] Eric's manual playtest (docs/PLAYTEST_M5.md)
 ## M6 — Save/load + Windows build
 
