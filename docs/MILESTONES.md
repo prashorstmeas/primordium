@@ -152,7 +152,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M8 — Web build (approved by Eric 18/10/2026)
+## - [x] M8 — 2026-10-18 — Web build in headless Chromium: seed 31 WIN at tick 13,700 with Python's exact hash; save/reload/load, zip export and Rewind work (Eric's Chrome/Edge/Firefox and perf checks not yet run)
 
 **Read:** `REQUIREMENTS.md` §5; `ARCHITECTURE.md` §3, §6, §10, §11; `MVP_SPEC.md` §8, §12.2, §13; this section.
 
