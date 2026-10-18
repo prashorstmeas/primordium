@@ -64,7 +64,7 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] docs/PLAYTEST_M5.md: Windows launch, seeds/overrides per ending, manual checklist
 - [x] Mutator sweeps: all five pass (sloppy 14%, lean 16% on 50 seeds; fast, crowded 12.5% on 16)
 - [x] 50-seed confirmation: fast_collapse 24%, crowded_vent 16% (default 34%)
-- [ ] Eric's manual playtest (docs/PLAYTEST_M5.md)
+- [x] Eric's manual playtest (docs/PLAYTEST_M5.md), passed 18/10/2026
 ## M6 — Save/load + Windows build
 - [x] ui/saves.gd: save (.json + .hash sidecar), list, read; incremental replay (begin_replay/advance_replay)
 - [x] Pending events at the save tick survive load; params mismatch refused
@@ -84,7 +84,7 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] Multiverse panel (K, ending card "Rewind…"): branch tree with outcomes/LUCA traits, rewind, switch
 - [x] UI test: rewind twice in one session, three endings listed, switch back to the original ending
 - [x] Full world: ~170 KB per snapshot, capture ~3 ms, restore ~5 ms
-- [ ] Eric: rewind twice in one session and compare endings (PLAYTEST checklist)
+- [x] Eric: rewind twice in one session and compare endings, passed 18/10/2026
 
 ## Found along the way
 - Godot 4.7.2: elements of a `const X: Array[PackedStringArray]` read back as empty strings (printing the array shows them). Use an untyped const.

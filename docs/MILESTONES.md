@@ -103,7 +103,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M5 — Playable game
+## - [x] M5 — 2026-10-18 — Playable game with bets, twin run and mutators; automated tests pass and Eric's playtest passed
 
 **Read:** `MVP_SPEC.md` (all); `ARCHITECTURE.md` §6, §8, §10.
 
@@ -138,7 +138,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M7 — Stretch: rewind and the multiverse
+## - [x] M7 — 2026-10-18 — Snapshots round-trip hash-exact at every tick; Eric rewound twice in one session and compared the endings
 
 **Read:** `MVP_SPEC.md` §1; this section.
 
