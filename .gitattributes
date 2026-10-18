@@ -1,0 +1,3 @@
+# Keep GitHub language stats honest: the tuning notebook stores plot outputs and would
+# otherwise dominate the bar (MILESTONES M3 notebook).
+*.ipynb linguist-documentation
