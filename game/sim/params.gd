@@ -11,6 +11,7 @@ var values: Dictionary = {}
 var minerals := PackedByteArray()  # u8 per site
 var fields: Array[PackedFloat64Array] = []  # warmed-up initial fields, f64 per site
 var source_sha256 := ""
+var compiled_sha256 := ""  # sha256 of the compiled file this was loaded from ("" if built in memory)
 
 
 static func from_compiled(doc: Dictionary) -> RefCounted:
@@ -33,7 +34,9 @@ static func from_compiled(doc: Dictionary) -> RefCounted:
 static func load_file(path: String) -> RefCounted:
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	assert(doc is Dictionary, "cannot read compiled params at " + path)
-	return from_compiled(doc)
+	var p: RefCounted = from_compiled(doc)
+	p.compiled_sha256 = FileAccess.get_sha256(path)
+	return p
 
 
 static func default_path() -> String:
@@ -50,4 +53,5 @@ func with_values(overrides: Dictionary) -> RefCounted:
 	p.minerals = minerals
 	p.fields = fields
 	p.source_sha256 = source_sha256
+	p.compiled_sha256 = compiled_sha256
 	return p

@@ -56,3 +56,31 @@ def load(path: str | Path) -> Params:
 
 def default_path() -> Path:
     return Path(__file__).resolve().parents[3] / "game" / "data" / "params.compiled.json"
+
+
+def mutators_path() -> Path:
+    return default_path().with_name("mutators.compiled.json")
+
+
+def load_mutators(path: str | Path | None = None) -> dict[str, dict]:
+    """Compiled mutator presets (MVP_SPEC §12.3): id -> {name, overrides, disable}, in file order."""
+    doc = json.loads(Path(path or mutators_path()).read_text())
+    if doc.get("format") != FORMAT:
+        raise ValueError(f"unsupported compiled mutators format {doc.get('format')}")
+    out: dict[str, dict] = {}
+    for m in doc["mutators"]:
+        over: dict[str, int | float] = {k: int(v) for k, v in m["ints"].items()}
+        over.update({k: hex_to_f64(v) for k, v in m["floats"].items()})
+        out[m["id"]] = {"name": m["name"], "overrides": over, "disable": list(m["disable"])}
+    return out
+
+
+def mutator_overrides(ids: list[str], path: str | Path | None = None) -> dict[str, int | float]:
+    """Merged overrides for the chosen mutators, applied in the given order."""
+    table = load_mutators(path)
+    over: dict[str, int | float] = {}
+    for mid in ids:
+        if mid not in table:
+            raise KeyError(f"unknown mutator {mid!r}")
+        over.update(table[mid]["overrides"])
+    return over

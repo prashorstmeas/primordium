@@ -56,9 +56,22 @@ Working list for the M0–M6 build. Milestone ticks live in `docs/MILESTONES.md`
 - [x] bench.gd: ~2,000 cells with turnover, 48.5 ticks/s
 - [x] Extra: full-world seed 31 WIN at 13,700 matches Python (13 hashes, outcome, LUCA node)
 ## M5 — Playable game
+- [x] Mutators: game/data/mutators.json → mutators.compiled.json (hex floats, warm-up keys rejected); Python loader + tuning --mutators
+- [x] ui/session.gd: issued-event log, bets, twin thread, export (4 files), save/replay, dev --set overrides
+- [x] ui/: world_view (overlay texture + MultiMesh), hud, plot, clade_panel, main (frame loop, controls, new-run, onboarding, ending card)
+- [x] test_replay.gd, test_variety.gd, test_ui_smoke.gd (headless; drives the real scene)
+- [x] run_tests.gd runs tests on the first frame (nothing is in the tree during _initialize)
+- [x] docs/PLAYTEST_M5.md: Windows launch, seeds/overrides per ending, manual checklist
+- [x] Mutator sweeps: all five pass (sloppy 14%, lean 16% on 50 seeds; fast, crowded 12.5% on 16)
+- [x] 50-seed confirmation: fast_collapse 24%, crowded_vent 16% (default 34%)
+- [ ] Eric's manual playtest (docs/PLAYTEST_M5.md)
 ## M6 — Save/load + Windows build
 
 ## Found along the way
+- Godot: during SceneTree._initialize nothing is inside the tree (not even root); scene tests must run from the first frame.
+- UI components build their children in _init, so main.gd can use them before their _ready runs.
+- Sloppy copiers as first specified (mu_max 0.015) made the game easier (50% vs 19%): trait mutation scales with mu, so it sped up the valley crossing.
+- Headless test exit prints 1 texture + default theme leak (engine shutdown of a custom SceneTree); not a game leak.
 - Godot 4.7.2 packed arrays alias by reference (local copy, nested Array element, function arg); the port relies on it for in-place field and cell updates.
 - GDScript `int` has no `bit_count()`; cells.gd has a popcount helper.
 - Godot's JSON parses every number as float; event payloads accept integral floats (same rule as Python's _int).

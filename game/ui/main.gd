@@ -1,2 +1,540 @@
 extends Control
-## Main scene: frame loop, speed, input routing (ARCHITECTURE §10). Filled in at M5.
+## Main scene: frame loop, speed, input routing, new-run screen, onboarding and ending cards
+## (MVP_SPEC §8-10, §12; ARCHITECTURE §10). The UI never writes Sim state except via events.
+## Playtest launch options (after `--`): --seed=N --autostart --mutators=a,b --set=key=value ...
+
+const Session := preload("res://ui/session.gd")
+const WorldView := preload("res://ui/world_view.gd")
+const Hud := preload("res://ui/hud.gd")
+const CladePanel := preload("res://ui/clade_panel.gd")
+const Plot := preload("res://ui/plot.gd")
+const Stats := preload("res://sim/stats.gd")
+
+const SPEEDS := [10.0, 40.0, 160.0, -1.0]  # ticks/s for 1x, 4x, 16x; -1 = Max
+const SPEED_NAMES: PackedStringArray = ["1×", "4×", "16×", "Max"]
+const FRAME_BUDGET_MS := 12
+const MODE_SELECT := "select"
+const MODE_INSPECT := "inspect"
+const MODE_RELOCATE := "relocate"
+const MODE_STRESS := "stress"
+
+const ONBOARDING: Array[PackedStringArray] = [
+	["What you are looking at", "A hydrothermal vent chamber 4 billion years ago. Amber dots are leaky protocells living off the vent's natural proton gradient; cyan dots pump protons themselves. Press O to cycle the chemistry overlays."],
+	["What you can do", "You can't edit cells. You choose where pressure falls: brush-select cells (B, mouse wheel for size), then Shelter (S), Relocate (R, then click a target) or apply Heat stress (H, click a site). Name a clade (N) to bet that it will take over."],
+	["What is coming", "The vent flickers in stage 2 and dies in stage 3. Only lineages with tight membranes and their own pumps survive. If the survivors hold the LUCA checklist for 100 generations, their common ancestor becomes your LUCA."],
+]
+const ENDING_TEXT := {
+	"WIN": ["Your LUCA", "Every living thing today shares an ancestor that made energy by pumping ions across a membrane. One hypothesis (Lane, Martin, Sojo and colleagues) is that early cells at alkaline vents were leaky and fed on a natural proton gradient; leaving the vent took tighter membranes and their own pumps. Recent estimates place LUCA around 4.2 billion years ago (Moody et al., 2024)."],
+	"EXTINCTION": ["Extinction", "Most lineages that ever lived went extinct. Depending on one energy source is a trap when the environment changes: when the vent died, nobody here could power themselves."],
+	"ERROR_CATASTROPHE": ["Error catastrophe", "Eigen's error threshold: the longest genome a lineage can keep shrinks as the copying error rate grows. Fidelity costs energy, but without it the genes fall apart faster than selection can purge them."],
+	"TIMEOUT": ["The vent world persists", "Life never left it. Try sheltering pumpers before the collapse, or relocating founders. But beware: over-protected lineages stop purging broken genes, because selection that can't see genome quality can't improve it."],
+}
+
+var session: Session
+var speed := 0
+var paused := false
+var mode := MODE_SELECT
+var ticks_due := 0.0
+var _clade_map := {}
+var _clade_refresh_tick := -1
+var _clade_names := -1
+var _ended := false
+var _last_export := ""
+var _log_seen := 0
+var _onboard_step := 0
+var _dev_overrides := {}
+
+var world_view: WorldView = WorldView.new()
+var hud: Hud = Hud.new()
+var clade_panel: CladePanel = CladePanel.new()
+var toast := Label.new()
+var _toast_until := 0
+var _new_run := PanelContainer.new()
+var _seed_box := SpinBox.new()
+var _mutator_checks := {}
+var _onboard := PanelContainer.new()
+var _onboard_title := Label.new()
+var _onboard_body := Label.new()
+var _ending := PanelContainer.new()
+var _ending_body := VBoxContainer.new()
+var _twin_label := Label.new()
+var _ending_plot: Plot = Plot.new()
+var _name_dialog := ConfirmationDialog.new()
+var _name_edit := LineEdit.new()
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.04, 0.06)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	world_view.position = Vector2(8, 8)
+	add_child(world_view)
+	hud.position = Vector2(600, 8)
+	hud.custom_minimum_size = Vector2(670, 580)
+	add_child(hud)
+	clade_panel.position = Vector2(8, 594)
+	clade_panel.custom_minimum_size = Vector2(1264, 118)
+	add_child(clade_panel)
+	toast.position = Vector2(16, 560)
+	toast.add_theme_color_override("font_color", Color(1, 0.85, 0.5))
+	add_child(toast)
+	world_view.site_clicked.connect(_on_site_clicked)
+	world_view.brush_dragged.connect(_on_brush_dragged)
+	hud.action_pressed.connect(_on_action)
+	_build_name_dialog()
+	_build_onboarding()
+	_build_ending()
+	_build_new_run()
+	_show_new_run()
+	_apply_launch_args()
+
+
+func _apply_launch_args() -> void:
+	var sets := PackedStringArray()
+	var ids := PackedStringArray()
+	var auto := false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			_seed_box.value = int(a.substr(7))
+		elif a.begins_with("--set="):
+			sets.append(a.substr(6))
+		elif a.begins_with("--mutators="):
+			ids = a.substr(11).split(",", false)
+		elif a == "--autostart":
+			auto = true
+	_dev_overrides = Session.parse_overrides(sets, Session.build_params(PackedStringArray()))
+	for mid in ids:
+		if _mutator_checks.has(mid):
+			_mutator_checks[mid].button_pressed = true
+	if auto:
+		_on_start()
+
+
+func _exit_tree() -> void:
+	if session != null:
+		session.abandon_twin()
+
+
+# --- screens ---------------------------------------------------------------------------
+
+func _panel(node: PanelContainer, rect: Rect2) -> void:
+	node.position = rect.position
+	node.custom_minimum_size = rect.size
+	node.visible = false
+	add_child(node)
+
+
+func _build_new_run() -> void:
+	_panel(_new_run, Rect2(340, 140, 600, 420))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var title := Label.new()
+	title.text = "Primordium: Vent to LUCA"
+	title.add_theme_font_size_override("font_size", 26)
+	box.add_child(title)
+	var seed_row := HBoxContainer.new()
+	var sl := Label.new()
+	sl.text = "Seed"
+	seed_row.add_child(sl)
+	_seed_box.min_value = 1
+	_seed_box.max_value = 999999
+	_seed_box.value = 1
+	seed_row.add_child(_seed_box)
+	box.add_child(seed_row)
+	var ml := Label.new()
+	ml.text = "Mutators (optional, stackable)"
+	box.add_child(ml)
+	var table := Session.load_mutators()
+	for mid: String in table:
+		var cb := CheckBox.new()
+		cb.text = "%s: %s" % [table[mid]["name"], table[mid]["description"]]
+		_mutator_checks[mid] = cb
+		box.add_child(cb)
+	var start := Button.new()
+	start.text = "Start"
+	start.pressed.connect(_on_start)
+	box.add_child(start)
+	_new_run.add_child(box)
+
+
+func _show_new_run() -> void:
+	_new_run.visible = true
+	_ending.visible = false
+	_onboard.visible = false
+
+
+func _on_start() -> void:
+	var ids := PackedStringArray()
+	for mid: String in _mutator_checks:
+		if _mutator_checks[mid].button_pressed:
+			ids.append(mid)
+	_start_session(int(_seed_box.value), ids)
+
+
+func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "") -> void:
+	if session != null:
+		session.abandon_twin()
+	session = Session.new(seed_value, ids, true, params_path, _dev_overrides)
+	world_view.set_sim(session.sim)
+	hud.set_session(session)
+	clade_panel.session = session
+	_clade_map = {}
+	_clade_refresh_tick = -1
+	_clade_names = -1
+	_ended = false
+	_log_seen = 0
+	_last_export = ""
+	paused = false
+	speed = 0
+	ticks_due = 0.0
+	_set_mode(MODE_SELECT)
+	_new_run.visible = false
+	_ending.visible = false
+	_onboard_step = 0
+	_show_onboarding()
+	world_view.refresh(true)
+
+
+func _build_onboarding() -> void:
+	_panel(_onboard, Rect2(120, 380, 360, 190))
+	var box := VBoxContainer.new()
+	_onboard_title.add_theme_font_size_override("font_size", 18)
+	box.add_child(_onboard_title)
+	_onboard_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_onboard_body.custom_minimum_size = Vector2(340, 110)
+	box.add_child(_onboard_body)
+	var next := Button.new()
+	next.text = "Got it"
+	next.focus_mode = Control.FOCUS_NONE
+	next.pressed.connect(func() -> void:
+		_onboard_step += 1
+		_show_onboarding())
+	box.add_child(next)
+	_onboard.add_child(box)
+
+
+func _show_onboarding() -> void:
+	if _onboard_step >= ONBOARDING.size():
+		_onboard.visible = false
+		return
+	_onboard_title.text = ONBOARDING[_onboard_step][0]
+	_onboard_body.text = ONBOARDING[_onboard_step][1]
+	_onboard.visible = true
+
+
+func _build_ending() -> void:
+	_panel(_ending, Rect2(140, 40, 1000, 640))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(980, 620)
+	_ending_body.custom_minimum_size = Vector2(960, 0)
+	scroll.add_child(_ending_body)
+	_ending.add_child(scroll)
+
+
+func _show_ending() -> void:
+	for ch in _ending_body.get_children():
+		_ending_body.remove_child(ch)
+		if ch != _twin_label and ch != _ending_plot:
+			ch.queue_free()
+	var name: String = session.sim.outcome_name()
+	var title := Label.new()
+	title.text = ENDING_TEXT[name][0]
+	title.add_theme_font_size_override("font_size", 26)
+	_ending_body.add_child(title)
+	var body := Label.new()
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(940, 0)
+	body.text = ENDING_TEXT[name][1]
+	_ending_body.add_child(body)
+	var facts := Label.new()
+	facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	facts.custom_minimum_size = Vector2(940, 0)
+	facts.text = _facts_text()
+	_ending_body.add_child(facts)
+	_ending_body.add_child(_twin_label)
+	_ending_plot.custom_minimum_size = Vector2(940, 160)
+	_ending_body.add_child(_ending_plot)
+	_update_twin_card()
+	var row := HBoxContainer.new()
+	for spec: Array in [["Play again (new seed)", _on_play_again], ["Replay this seed", _on_replay_seed],
+			["Export run [E]", _on_export], ["Open folder", _on_open_folder], ["New run screen", _show_new_run]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.pressed.connect(spec[1])
+		row.add_child(b)
+	_ending_body.add_child(row)
+	_ending.visible = true
+
+
+func _facts_text() -> String:
+	var lines := PackedStringArray()
+	var sim: RefCounted = session.sim
+	lines.append("Seed %d · ended at tick %d" % [session.run_seed, sim.tick])
+	if not session.mutator_ids.is_empty():
+		var table := Session.load_mutators()
+		var names := PackedStringArray()
+		for mid in session.mutator_ids:
+			names.append(table[mid]["name"])
+		lines.append("Mutators: " + ", ".join(names))
+	var luca: Dictionary = session.luca_info()
+	if not luca.is_empty():
+		var tr: Dictionary = luca["traits"]
+		lines.append(("Your LUCA: node %d, born at tick %d, generation %d. Traits p %.2f, q %.2f, r %.2f; "
+				+ "genome %d loci, %.0f%% functional.") % [luca["id"], luca["birth_tick"], luca["gen"], tr["p"],
+				tr["q"], tr["r"], luca["L"], 100.0 * float(luca["func_frac"])])
+	var bets: Array[Dictionary] = session.bet_results()
+	if bets.is_empty():
+		lines.append("No bets placed. Next time, name a small clade you think will take over.")
+	else:
+		lines.append("Bets (pays if the clade holds ≥ 50% of cells at the end):")
+		for b in bets:
+			lines.append("  %s · named at tick %d with %d%% → ended with %d%% → %d points" % [b["name"],
+					b["tick"], roundi(100.0 * b["share"]), roundi(100.0 * b["final_share"]), b["payout"]])
+		lines.append("  Total: %d points" % session.bet_total())
+	return "\n".join(lines)
+
+
+func _update_twin_card() -> void:
+	var sim: RefCounted = session.sim
+	var accepted := 0
+	for e: Dictionary in sim.event_log:
+		if e["accepted"] and e["type"] != "NAME_CLADE":
+			accepted += 1
+	var guides := PackedInt64Array([sim.params.values["stage1_end"], sim.params.values["stage2_end"],
+			int(sim.params.values["stage2_end"]) + int(sim.params.values["wane_ticks"])])
+	if accepted == 0:
+		_twin_label.text = "History without you: you let evolution run alone."
+		_ending_plot.set_data(sim.stats_history, [], guides)
+		return
+	if not session.poll_twin():
+		var pr: PackedInt64Array = session.twin_progress()
+		_twin_label.text = "History without you: simulating… tick %d of %d" % [pr[0], pr[1]]
+		_ending_plot.set_data(sim.stats_history, [], guides)
+		return
+	var tw: RefCounted = session.twin
+	_twin_label.text = "With you: %s · Without you: %s" % [_outcome_phrase(sim), _outcome_phrase(tw)]
+	_ending_plot.set_data(sim.stats_history, tw.stats_history, guides)
+
+
+static func _outcome_phrase(s: RefCounted) -> String:
+	match s.outcome_name():
+		"WIN": return "LUCA at tick %d" % s.tick
+		"EXTINCTION": return "extinct at tick %d" % s.tick
+		"ERROR_CATASTROPHE": return "error catastrophe at tick %d" % s.tick
+		"TIMEOUT": return "still at the vent at tick %d" % s.tick
+	return "still running at tick %d" % s.tick
+
+
+func _on_play_again() -> void:
+	_start_session(randi_range(1, 999999), session.mutator_ids)  # UI-side randomness only
+
+
+func _on_replay_seed() -> void:
+	_start_session(session.run_seed, session.mutator_ids)
+
+
+func _on_export() -> void:
+	if session == null:
+		return
+	if session.sim.outcome != Stats.RUNNING:
+		session.finish_twin()
+	_last_export = session.export()
+	_show_toast("Exported to " + ProjectSettings.globalize_path(_last_export))
+
+
+func _on_open_folder() -> void:
+	if _last_export == "":
+		_on_export()
+	OS.shell_open(ProjectSettings.globalize_path(_last_export))
+
+
+func _build_name_dialog() -> void:
+	_name_dialog.title = "Name clade"
+	_name_dialog.dialog_text = "Name the lineage of the selected cells (1-24 characters).\nThis is also your bet that it will take over."
+	_name_edit.max_length = 24
+	_name_dialog.add_child(_name_edit)
+	_name_dialog.register_text_enter(_name_edit)
+	_name_dialog.confirmed.connect(_on_name_confirmed)
+	add_child(_name_dialog)
+
+
+func _on_name_confirmed() -> void:
+	var name := _name_edit.text.strip_edges()
+	if name.is_empty():
+		_show_toast("A name needs at least one character.")
+		return
+	_issue({"type": "NAME_CLADE", "cell_ids": _selected_ids(), "name": name})
+	world_view.selected.clear()
+
+
+# --- input -----------------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if session == null or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	if _name_dialog.visible:
+		return
+	match (event as InputEventKey).keycode:
+		KEY_SPACE: paused = not paused
+		KEY_1: speed = 0
+		KEY_2: speed = 1
+		KEY_3: speed = 2
+		KEY_4: speed = 3
+		KEY_B: _set_mode(MODE_SELECT)
+		KEY_I: _set_mode(MODE_INSPECT)
+		KEY_S: _on_action("SHELTER")
+		KEY_R: _on_action("RELOCATE")
+		KEY_H: _on_action("STRESS")
+		KEY_N: _on_action("NAME_CLADE")
+		KEY_O: world_view.overlay = (world_view.overlay + 1) % WorldView.OVERLAYS.size()
+		KEY_E: _on_export()
+		KEY_ESCAPE:
+			world_view.selected.clear()
+			_set_mode(MODE_SELECT)
+		_: return
+	world_view.refresh(true)
+	get_viewport().set_input_as_handled()
+
+
+func _set_mode(m: String) -> void:
+	mode = m
+	world_view.brush_visible = m == MODE_SELECT
+
+
+func _selected_ids() -> Array:
+	var ids: Array = world_view.selected.keys()
+	ids.sort()
+	return ids
+
+
+func _on_action(kind: String) -> void:
+	if session == null or _ended:
+		return
+	if session.disabled.has(kind):
+		_show_toast("Disabled by a mutator.")
+		return
+	match kind:
+		"SHELTER":
+			if world_view.selected.is_empty():
+				_show_toast("Brush-select cells first (B).")
+				return
+			_issue({"type": "SHELTER", "cell_ids": _selected_ids()})
+			world_view.selected.clear()
+		"RELOCATE":
+			if world_view.selected.is_empty():
+				_show_toast("Brush-select up to %d cells first, then press R." % session.params.values["relocate_max"])
+				return
+			_set_mode(MODE_RELOCATE)
+			_show_toast("Click the target site for the selected cells.")
+		"STRESS":
+			_set_mode(MODE_STRESS)
+			_show_toast("Click the centre of the heat-stress zone.")
+		"NAME_CLADE":
+			if world_view.selected.is_empty():
+				_show_toast("Brush-select the cells whose lineage you want to name.")
+				return
+			_name_edit.text = ""
+			_name_dialog.popup_centered(Vector2i(420, 140))
+			_name_edit.call_deferred("grab_focus")
+	world_view.refresh(true)
+
+
+func _on_site_clicked(x: int, y: int, button: int) -> void:
+	if session == null or _ended:
+		return
+	match mode:
+		MODE_SELECT:
+			if button == MOUSE_BUTTON_RIGHT:
+				for cid in world_view.cells_in_brush(x, y):
+					world_view.selected.erase(cid)
+			else:
+				_on_brush_dragged(x, y)
+		MODE_INSPECT:
+			var best := -1
+			var c: RefCounted = session.sim.cells
+			for k in c.size():
+				if c.x[k] == x and c.y[k] == y:
+					best = k
+					break
+			hud.show_cell(best)
+		MODE_RELOCATE:
+			_issue({"type": "RELOCATE", "cell_ids": _selected_ids(), "x": x, "y": y})
+			world_view.selected.clear()
+			_set_mode(MODE_SELECT)
+		MODE_STRESS:
+			_issue({"type": "STRESS", "x": x, "y": y})
+			_set_mode(MODE_SELECT)
+	world_view.refresh(true)
+
+
+func _on_brush_dragged(x: int, y: int) -> void:
+	if mode != MODE_SELECT or session == null:
+		return
+	for cid in world_view.cells_in_brush(x, y):
+		world_view.selected[cid] = true
+	world_view.refresh(true)
+
+
+func _issue(evt: Dictionary) -> void:
+	var why := session.issue(evt)
+	if why != "":
+		_show_toast(why)
+
+
+func _show_toast(text: String) -> void:
+	toast.text = text
+	_toast_until = Time.get_ticks_msec() + 3500
+
+
+# --- frame loop ------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if session == null:
+		return
+	if _ended:
+		if _ending.visible and session.twin != null and session.twin_summary() == null:
+			_update_twin_card()
+		return
+	var t0 := Time.get_ticks_msec()
+	if not paused:
+		var tps: float = SPEEDS[speed]
+		if tps < 0.0:
+			while Time.get_ticks_msec() - t0 < FRAME_BUDGET_MS and session.sim.outcome == Stats.RUNNING:
+				session.step()
+		else:
+			ticks_due = minf(ticks_due + tps * delta, tps)  # drop backlog older than 1 s
+			while ticks_due >= 1.0 and Time.get_ticks_msec() - t0 < FRAME_BUDGET_MS \
+					and session.sim.outcome == Stats.RUNNING:
+				session.step()
+				ticks_due -= 1.0
+	_report_rejections()
+	if session.sim.tick >= int(session.params.values["stage1_end"]):
+		_onboard.visible = false
+	if session.sim.tick - _clade_refresh_tick >= 10 or _clade_refresh_tick < 0 \
+			or session.sim.phylo.names.size() != _clade_names:
+		_clade_map = clade_panel.clade_map()
+		world_view.clade_of_node = _clade_map
+		clade_panel.refresh(_clade_map)
+		_clade_names = session.sim.phylo.names.size()
+		_clade_refresh_tick = session.sim.tick
+	world_view.refresh()
+	var mode_text: String = {"select": "Brush: drag to select, right-click to deselect, wheel for size (%d selected)" % world_view.selected.size(),
+			"inspect": "Inspect: click a site", "relocate": "Relocate: click the target site",
+			"stress": "Heat stress: click a site"}[mode]
+	hud.refresh(("Paused" if paused else SPEED_NAMES[speed]) + "   Overlay: " + WorldView.OVERLAYS[world_view.overlay],
+			mode_text)
+	if Time.get_ticks_msec() > _toast_until:
+		toast.text = ""
+	if session.sim.outcome != Stats.RUNNING:
+		_ended = true
+		session.request_twin_finish()
+		_show_ending()
+
+
+func _report_rejections() -> void:
+	var log: Array[Dictionary] = session.sim.event_log
+	for i in range(_log_seen, log.size()):
+		if not log[i]["accepted"]:
+			_show_toast("%s rejected: %s" % [String(log[i]["type"]).capitalize(), log[i]["reason"]])
+	_log_seen = log.size()

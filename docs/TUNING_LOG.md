@@ -223,3 +223,25 @@ Outcomes match the run-10 threshold replay exactly. Notebook `01_tuning.ipynb` r
 | `err_cat_frac` | 0.5 | 0.6 |
 | `shelter_mortality_mult` | 0.25 | 0.1 |
 | `shelter_cost_mult` | 0.8 | 0.5 |
+
+## Mutator presets (M5, MVP_SPEC §12.3) — autopilot win rate vs the default
+
+Default on the same seeds: 18.75% (3/16, seeds 1–16 of run 11) and 34% (17/50, run 11). Target: above 0 and below the default. Mutators override only non-warm-up keys, so every run uses the shipped compiled params.
+
+| Round | Mutator | Overrides | Seeds | Win rate | Notes |
+|---|---|---|---|---|---|
+| 1 | Fast collapse | `wane_ticks` 800 | 16 | 12.5% | ✅ |
+| 1 | Crowded vent | `k_per_site` 2 | 16 | 12.5% | ✅ |
+| 1 | Sloppy copiers | `mu_max` 0.015 | 16 | 50% | ❌ easier: trait mutation scales with `mu`, so sloppier copying also sped up the valley crossing |
+| 1 | Lean times | `beta_locus` 0.15 | 16 | 0% | ❌ unwinnable |
+| 2 | Sloppy A | `mu_max` 0.015, `trait_mut_scale` 20 | 16 | 31% | still easier |
+| 2 | Sloppy B | `mu_max` 0.02, `trait_mut_scale` 15 | 16 | 18.75% | 37.5% error catastrophe |
+| 2 | Lean | `beta_locus` 0.17 / 0.18 | 16 | 18.75% / 18.75% | not below at 16 seeds |
+| 3 | Sloppy C / D | `mu_max` 0.025 + `trait_mut_scale` 12 / 0.02 + 12 | 15 / 14 (stopped) | 0% | ~80% error catastrophe |
+| 3 | Lean | `beta_locus` 0.16 | 16 | 0% | cliff between 0.16 and 0.17 |
+| 4 | **Sloppy copiers** | `mu_max` 0.02, `trait_mut_scale` 15 | 50 | **14%** | ✅ (17 → 7 wins of 50) |
+| 4 | **Lean times** | `beta_locus` 0.17 | 50 | **16%** | ✅ (17 → 8 of 50); note the cliff just below |
+| 4 | **Fast collapse** | `wane_ticks` 800 | 50 | **24%** | ✅ (17 → 12 of 50); the mildest preset |
+| 4 | **Crowded vent** | `k_per_site` 2 | 50 | **16%** | ✅ (17 → 8 of 50) |
+
+No shelter has no parameter overrides; it removes the strongest lever (shelter policy 52% vs autopilot 34% on 50 seeds, run 11).

@@ -1,0 +1,39 @@
+{
+  "fast_collapse": {
+    "name": "Fast collapse",
+    "description": "The vent dies in 800 ticks instead of 1,500.",
+    "overrides": {
+      "wane_ticks": 800
+    }
+  },
+  "sloppy_copiers": {
+    "name": "Sloppy copiers",
+    "description": "Copying errors are twice as likely without fidelity; traits drift at the usual pace.",
+    "overrides": {
+      "mu_max": 0.02,
+      "trait_mut_scale": 15.0
+    }
+  },
+  "crowded_vent": {
+    "name": "Crowded vent",
+    "description": "Each site holds 2 cells before crowding kills, not 3.",
+    "overrides": {
+      "k_per_site": 2
+    }
+  },
+  "lean_times": {
+    "name": "Lean times",
+    "description": "Working genes pay less: income bonus 0.17 per locus, not 0.2.",
+    "overrides": {
+      "beta_locus": 0.17
+    }
+  },
+  "no_shelter": {
+    "name": "No shelter",
+    "description": "The Shelter action is disabled.",
+    "overrides": {},
+    "disable": [
+      "SHELTER"
+    ]
+  }
+}

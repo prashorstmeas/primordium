@@ -1,0 +1,57 @@
+{
+ "format": 1,
+ "source_sha256": "942af378fc762322f7a51e95e8734db342f6f4c1786b2c661080670c2df2bfe6",
+ "mutators": [
+  {
+   "id": "fast_collapse",
+   "name": "Fast collapse",
+   "description": "The vent dies in 800 ticks instead of 1,500.",
+   "ints": {
+    "wane_ticks": 800
+   },
+   "floats": {},
+   "disable": []
+  },
+  {
+   "id": "sloppy_copiers",
+   "name": "Sloppy copiers",
+   "description": "Copying errors are twice as likely without fidelity; traits drift at the usual pace.",
+   "ints": {},
+   "floats": {
+    "mu_max": "7b14ae47e17a943f",
+    "trait_mut_scale": "0000000000002e40"
+   },
+   "disable": []
+  },
+  {
+   "id": "crowded_vent",
+   "name": "Crowded vent",
+   "description": "Each site holds 2 cells before crowding kills, not 3.",
+   "ints": {
+    "k_per_site": 2
+   },
+   "floats": {},
+   "disable": []
+  },
+  {
+   "id": "lean_times",
+   "name": "Lean times",
+   "description": "Working genes pay less: income bonus 0.17 per locus, not 0.2.",
+   "ints": {},
+   "floats": {
+    "beta_locus": "c3f5285c8fc2c53f"
+   },
+   "disable": []
+  },
+  {
+   "id": "no_shelter",
+   "name": "No shelter",
+   "description": "The Shelter action is disabled.",
+   "ints": {},
+   "floats": {},
+   "disable": [
+    "SHELTER"
+   ]
+  }
+ ]
+}
