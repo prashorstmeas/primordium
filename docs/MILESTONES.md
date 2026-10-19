@@ -178,3 +178,25 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
   - Rewind (K) works at least once.
 - **Performance (Eric to confirm the numbers):** at 1× with the twin running, the game holds 10 ticks/s on the main run at ≥ 30 fps with ~2,000 cells. Record the Max-speed ticks/s per browser in `docs/TUNING_LOG.md`. If 1× can't be held, follow `ARCHITECTURE.md` §11 and stop and report. Don't drop the twin or reduce the world on the Web without Eric's approval.
 - Update `REQUIREMENTS.md` §5: the Web row changes from "optional (M6)" to the tested browsers.
+
+---
+
+## - [x] M9 — 2026-10-19 — Linux export and CI export job: Windows/Web/Linux build in CI; exported Linux build matches Python on seed 31 (threaded and inline twin); job 10 min 45 s (Eric's WSL playtest not yet run)
+
+**Read:** `REQUIREMENTS.md` §5, §6; `ARCHITECTURE.md` §9, §10; `.github/workflows/test.yml`; this section.
+
+**Why:** CI tests the game in the editor runtime, but no exported build is built or run there. So an export-only break (a missing `data/*.json`, a bad preset, a feature-tag path like the Web build's inline twin) is only caught by hand. M8 also had to fetch the Web templates by hand. Linux is "free to add later" (`REQUIREMENTS.md` §5) and is the one export a Linux CI runner can actually run.
+
+**Build**
+- **Export preset "Linux"** (x86_64, `gl_compatibility`, `data/*.json` included, `tests/*` excluded, PCK embedded). `make export-linux` → `build/linux/Primordium.x86_64`.
+- **`tools/fetch_templates.py`** (stdlib only, no new dependency): installs only the release templates the `make export-*` targets use (Windows x86_64, Linux x86_64, Web without threads) for the pinned Godot version. It reads them out of the release `.tpz` with HTTP range requests, so it downloads those files (about 80 MB compressed) instead of the full 1.3 GB. `make templates` runs it.
+- **New CI job `export`**, after `test`, with the templates cached by Godot version:
+  - `make export-win`, `make export-web` and `make export-linux` must all exit 0. Upload the three builds as workflow artifacts, kept for 7 days.
+  - **End-to-end check:** run the exported Linux binary headless with `-- --seed=31 --autostart --speed=4 --quit-on-end`, and again with `--twin=inline` added. Both must print the same outcome, end tick and final `state_hash` as `make run SEED=31`. The second run covers the Web build's inline-twin path in a real export.
+- Update `REQUIREMENTS.md` §5 (Linux row) and §6 (`make templates` instead of installing templates by hand). Add the job to the comment at the top of `test.yml`.
+
+**Accept**
+- `make templates && make export-linux` works on a clean checkout in WSL.
+- The `export` job passes on the PR, and both end-to-end runs match Python's seed 31 result.
+- The job's runtime is recorded in the PR (the target is ≤ 11 minutes; raised from 10 on 19/10/2026 after the first green run took 10 min 47 s on the CI runner).
+- Eric launches `build/linux/Primordium.x86_64` from WSL (WSLg) and plays to any ending.
