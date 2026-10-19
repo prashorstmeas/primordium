@@ -25,14 +25,19 @@ def main() -> None:
     ap.add_argument("summary", type=Path, help="summary.json from `primordium run` for the same seed")
     ap.add_argument("--seed", type=int, default=31)
     ap.add_argument("--timeout", type=int, default=900, help="seconds")
-    ap.add_argument("extra", nargs="*", help="extra game arguments after --")
-    args = ap.parse_args()
+    # Game arguments follow "--". Split them off by hand: Python 3.12's argparse rejects "-- x" once
+    # the positionals are filled, where 3.13 accepts it.
+    argv, extra = sys.argv[1:], []
+    if "--" in argv:
+        i = argv.index("--")
+        argv, extra = argv[:i], argv[i + 1 :]
+    args = ap.parse_args(argv)
 
     ref = json.loads(args.summary.read_text())
     if ref["seed"] != args.seed:
         sys.exit(f"error: {args.summary} is for seed {ref['seed']}, not {args.seed}")
     cmd = [str(args.binary), "--headless", "--", f"--seed={args.seed}", "--autostart", "--speed=4",
-           "--quit-on-end", *args.extra]
+           "--quit-on-end", *extra]
     t0 = time.monotonic()
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=args.timeout)
     secs = time.monotonic() - t0
@@ -43,7 +48,7 @@ def main() -> None:
         sys.exit(f"error: {' '.join(cmd)} exited {proc.returncode} without a result line")
     got = {"outcome": m[1], "end_tick": int(m[2]), "state_hash": m[3]}
     want = {k: ref[k] for k in got}
-    label = " ".join(args.extra) or "default"
+    label = " ".join(extra) or "default"
     if got != want:
         sys.exit(f"MISMATCH ({label}): export {got} vs Python {want}")
     print(f"ok ({label}, {secs:.0f} s): {got['outcome']} at tick {got['end_tick']}, "
