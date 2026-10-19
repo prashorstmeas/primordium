@@ -4,12 +4,15 @@ extends "res://tests/base_test.gd"
 ## checks the twin comparison and export. Visual correctness stays on Eric's manual checklist.
 
 const SMALL := "res://tests/golden/params_small.compiled.json"
+const Score := preload("res://ui/score.gd")
+const TEST_ACHIEVEMENTS := "user://test_ui_achievements.json"
 const Session := preload("res://ui/session.gd")
 
 
 func test_main_scene_full_run() -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	check(main._new_run.visible, "new-run screen shown first")
 	main._start_session(6, PackedStringArray(), SMALL)
@@ -62,6 +65,9 @@ func test_main_scene_full_run() -> void:
 	main.session.finish_twin()
 	main._update_twin_card()
 	check(main._twin_label.text.begins_with("With you:"), "twin comparison: " + main._twin_label.text)
+	check(main._facts_text().contains("Score: "), "ending card shows the score")
+	check(FileAccess.file_exists(TEST_ACHIEVEMENTS) or main._fresh_achievements.is_empty(),
+			"achievements go to the test file")
 	var dir: String = main.session.export("user://test_ui_smoke_export")
 	for f in ["timeseries.csv", "tree.nwk", "summary.json", "events.json"]:
 		check(FileAccess.file_exists(dir + "/" + f), "exported " + f)
@@ -76,6 +82,7 @@ func test_main_scene_full_run() -> void:
 func test_mutator_disables_button() -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	main._start_session(1, PackedStringArray(["no_shelter"]), SMALL)
 	check(main.hud.buttons["SHELTER"].disabled, "shelter button disabled")
@@ -95,6 +102,7 @@ func test_f5_save_and_f9_load() -> void:
 			DirAccess.remove_absolute(dir + "/" + f)
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	main.saves_dir = dir
 	main._load_params_path = SMALL
@@ -127,6 +135,7 @@ func test_f5_save_and_f9_load() -> void:
 func test_onboarding_cards_have_text() -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	main._start_session(2, PackedStringArray(), SMALL)
 	for i in 3:
@@ -152,6 +161,7 @@ func _play_out(main: Control) -> void:
 func test_rewind_twice_and_compare_endings() -> void:
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	main._start_session(5, PackedStringArray(), SMALL)
 	main.session.snapshot_every = 50
@@ -221,6 +231,7 @@ func test_inline_twin_fills_ending_card() -> void:
 	Session.inline_twin = true
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
 	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS  # never touch the player's real file
 	root.add_child(main)
 	main._start_session(6, PackedStringArray(), SMALL)
 	check(main.session.twin_is_inline(), "twin runs inline")
@@ -245,3 +256,19 @@ func test_inline_twin_fills_ending_card() -> void:
 	root.remove_child(main)
 	main.free()
 	Session.inline_twin = was
+
+
+## M10: "Today's seed" starts the seed of the day, tagged daily (MVP_SPEC §12.4).
+func test_daily_button_starts_todays_seed() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS
+	root.add_child(main)
+	main._on_daily()
+	check_eq(main.session.daily, Score.today_utc(), "session tagged with today's date")
+	check_eq(main.session.run_seed, Score.daily_seed(Score.today_utc()), "seed of the day")
+	check_eq(String(main.session.save_log().get("daily", "")), Score.today_utc(), "save header")
+	main.session.abandon_twin()
+	root.remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(TEST_ACHIEVEMENTS)
