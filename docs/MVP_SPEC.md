@@ -184,7 +184,7 @@ UI-side only: computed from a finished run's `summary.json`, never fed back into
 | Part | Value |
 |---|---|
 | Outcome | WIN 1000, TIMEOUT 300, ERROR_CATASTROPHE 100, EXTINCTION 0 |
-| LUCA speed (WIN only) | `max(0, 500 − 500·after // 10000)` |
+| LUCA speed (WIN only) | `max(0, 500 − 500·after // 40000)` |
 | Minimal hand (not EXTINCTION) | `max(0, 300 − 60·actions)` |
 | LUCA quality (WIN only) | `200·n_func // L` of the LUCA node |
 | Bets | `bet_total` (§12.1; 0 when absent) |
@@ -196,7 +196,7 @@ UI-side only: computed from a finished run's `summary.json`, never fed back into
 | `hands_off` | WIN with ≤ 3 actions |
 | `no_shelter` | WIN without an accepted SHELTER |
 | `rescue` | a bet paid ≥ 95 points (named at ≤ about 5% share) |
-| `fast_luca` | WIN with `after` ≤ 3000 |
+| `fast_luca` | WIN with `after` ≤ 10000 |
 | `daily` | the run was a daily seed |
 
 The weights and thresholds come from the 50-seed autopilot sweep in `TUNING_LOG.md` (M10).

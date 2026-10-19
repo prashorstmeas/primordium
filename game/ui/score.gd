@@ -5,19 +5,19 @@ extends RefCounted
 
 const BASE := {"WIN": 1000, "TIMEOUT": 300, "ERROR_CATASTROPHE": 100, "EXTINCTION": 0}
 const SPEED_MAX := 500
-const SPEED_SPAN := 10000  # ticks after the vent dies over which the speed points fall to 0
+const SPEED_SPAN := 40000  # ticks after the vent dies over which the speed points fall to 0
 const HAND_MAX := 300
 const HAND_PER_ACTION := 60
 const QUALITY_MAX := 200
 const HANDS_OFF_MAX_ACTIONS := 3
-const FAST_LUCA_TICKS := 3000  # a WIN within this many ticks of the vent dying
+const FAST_LUCA_TICKS := 10000  # a WIN within this many ticks of the vent dying
 const RESCUE_MIN_PAYOUT := 95  # a bet named at ≤ 5% share that paid out
 const ACHIEVEMENTS: PackedStringArray = ["hands_off", "no_shelter", "rescue", "fast_luca", "daily"]
 const ACHIEVEMENT_NAMES := {
 	"hands_off": "Hands off: a LUCA with at most 3 actions",
 	"no_shelter": "No shelter: a LUCA without sheltering",
 	"rescue": "Rescue: a clade named at 5% or less took over",
-	"fast_luca": "Fast LUCA: within 3,000 ticks of the vent dying",
+	"fast_luca": "Fast LUCA: within 10,000 ticks of the vent dying",
 	"daily": "Daily: finished the seed of the day",
 }
 const PART_NAMES := {"base": "Outcome", "speed": "LUCA speed", "hand": "Minimal hand", "quality": "LUCA quality",

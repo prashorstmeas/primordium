@@ -9,12 +9,12 @@ import hashlib
 
 BASE = {"WIN": 1000, "TIMEOUT": 300, "ERROR_CATASTROPHE": 100, "EXTINCTION": 0}
 SPEED_MAX = 500
-SPEED_SPAN = 10000  # ticks after the vent dies over which the speed points fall to 0
+SPEED_SPAN = 40000  # ticks after the vent dies over which the speed points fall to 0
 HAND_MAX = 300
 HAND_PER_ACTION = 60
 QUALITY_MAX = 200
 HANDS_OFF_MAX_ACTIONS = 3
-FAST_LUCA_TICKS = 3000  # a WIN within this many ticks of the vent dying
+FAST_LUCA_TICKS = 10000  # a WIN within this many ticks of the vent dying
 RESCUE_MIN_PAYOUT = 95  # a bet named at ≤ 5% share that paid out
 ACHIEVEMENTS = ("hands_off", "no_shelter", "rescue", "fast_luca", "daily")
 

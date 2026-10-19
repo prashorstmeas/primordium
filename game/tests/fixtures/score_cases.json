@@ -9,20 +9,20 @@
  },
  "cases": [
   {
-   "name": "win, two actions, a named clade that paid 87",
+   "name": "fast win, two actions, a named clade that paid 87",
    "summary": {"outcome": "WIN", "end_tick": 13700, "vent_off_tick": 9500, "luca": {"L": 20, "n_func": 19},
                "events": [{"type": "SHELTER", "accepted": true}, {"type": "STRESS", "accepted": true},
                           {"type": "NAME_CLADE", "accepted": true}, {"type": "RELOCATE", "accepted": false}],
                "bets": [{"payout": 87}], "bet_total": 87},
-   "score": {"base": 1000, "speed": 290, "hand": 180, "quality": 190, "bets": 87, "total": 1747},
-   "achievements": ["hands_off"]
+   "score": {"base": 1000, "speed": 448, "hand": 180, "quality": 190, "bets": 87, "total": 1905},
+   "achievements": ["hands_off", "fast_luca"]
   },
   {
    "name": "fast win without shelter, four actions",
    "summary": {"outcome": "WIN", "end_tick": 12499, "vent_off_tick": 9500, "luca": {"L": 17, "n_func": 16},
                "events": [{"type": "RELOCATE", "accepted": true}, {"type": "RELOCATE", "accepted": true},
                           {"type": "STRESS", "accepted": true}, {"type": "STRESS", "accepted": true}]},
-   "score": {"base": 1000, "speed": 351, "hand": 60, "quality": 188, "bets": 0, "total": 1599},
+   "score": {"base": 1000, "speed": 463, "hand": 60, "quality": 188, "bets": 0, "total": 1711},
    "achievements": ["no_shelter", "fast_luca"]
   },
   {

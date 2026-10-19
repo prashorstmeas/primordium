@@ -245,3 +245,28 @@ Default on the same seeds: 18.75% (3/16, seeds 1–16 of run 11) and 34% (17/50,
 | 4 | **Crowded vent** | `k_per_site` 2 | 50 | **16%** | ✅ (17 → 8 of 50) |
 
 No shelter has no parameter overrides; it removes the strongest lever (shelter policy 52% vs autopilot 34% on 50 seeds, run 11).
+
+## Run score weights (M10, MVP_SPEC §12.4) — 50-seed autopilot sweep, 19/10/2026
+
+`make sweep SEEDS=1:50` with the shipped params (no player events), scored with `tools/score.py runs/sweep`. 17 WIN, 4 TIMEOUT, 29 EXTINCTION (34% win rate, as in run 11). The vent is off at tick 9,500, so `after` = end tick − 9,500. Autopilot has no actions and no bets, so every non-extinct run gets the full 300 for minimal hand and 0 for bets.
+
+WIN ticks after vent off (`after`), sorted: 4200, 5900, 9400, 9750, 12950, 14300, 15850, 17250, 17750, 20300, 27400, 30550, 31600, 34550, 35200, 43300, 43850 (median 17,750).
+
+| Constant | First proposal | Problem on the sweep | Final |
+|---|---|---|---|
+| `SPEED_SPAN` | 10,000 | Only 4 of 17 wins scored any speed points (290, 205, 30, 13); the rest got 0 | **40,000**: 15 of 17 wins score 60–448, the slowest two (≥ 43,300) score 0 |
+| `FAST_LUCA_TICKS` | 3,000 | No autopilot win qualifies (fastest is 4,200) | **10,000**: the fastest quarter of autopilot wins (4 of 17) qualify, so a player's help can earn it |
+
+Scores with the final constants (WIN only; non-WIN is 600 for TIMEOUT and 0 for EXTINCTION):
+
+| Part | Range over the 17 wins |
+|---|---|
+| Outcome | 1000 (all) |
+| LUCA speed | 0–448 |
+| Minimal hand | 300 (all; autopilot takes no actions) |
+| LUCA quality | 150–200 (`n_func/L` 0.75–1.0) |
+| Total | about 1,450–1,933 (seed 31: 1,933) |
+
+Speed now spreads winning runs by up to 448 points, and quality by up to 50. Minimal hand and bets only vary in played runs. A player who wins with ≥ 5 actions gives up the full 300 for minimal hand, which is roughly the value of a fast win over a slow one. The other constants (outcome bases, the 500/300/60/200 maxima, Hands off ≤ 3 actions, Rescue payout ≥ 95) are unchanged from the draft. Eric to approve.
+
+Check: on seed 31 the game's own score (exported `summary.json`), `tools/score.py` on that file, and `tools/score.py` on the Python run all give 1,933 with hands_off, no_shelter and fast_luca. The LUCA node (130324, L 14, n_func 13) matches between game and Python.
