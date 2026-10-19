@@ -181,7 +181,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M9 — Linux build and export checks in CI (approved by Eric 19/10/2026)
+## - [x] M9 — 2026-10-19 — Linux export and CI export job: Windows/Web/Linux build in CI; exported Linux build matches Python on seed 31 (threaded and inline twin); job 10 min 45 s (Eric's WSL playtest not yet run)
 
 **Read:** `REQUIREMENTS.md` §5, §6; `ARCHITECTURE.md` §9, §10; `.github/workflows/test.yml`; this section.
 
