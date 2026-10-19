@@ -200,3 +200,36 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 - The `export` job passes on the PR, and both end-to-end runs match Python's seed 31 result.
 - The job's runtime is recorded in the PR (the target is ≤ 11 minutes; raised from 10 on 19/10/2026 after the first green run took 10 min 47 s on the CI runner).
 - Eric launches `build/linux/Primordium.x86_64` from WSL (WSLg) and plays to any ending.
+
+---
+
+## - [ ] M10 — Daily seed and run score (draft, 19/10/2026: needs Eric's approval before work starts)
+
+**Read:** `MVP_SPEC.md` §7, §8, §12; `ARCHITECTURE.md` §3, §6, §8; `IDEAS.md` ("Game mechanics for variety and fun", *No model change*); this section.
+
+**Why:** Each run currently ends with an outcome and bet points, but nothing to compare one run with another, and no reason to replay a particular seed. Both ideas below come from `IDEAS.md`'s *No model change* list. They are computed from what a run already records, so the sim, the RNG draw order, the goldens and parity are untouched.
+
+**Build**
+- **Daily seed.** The new-run screen gets a "Today's seed" button. Seed = the first 4 bytes of `sha256("primordium-daily-YYYY-MM-DD")` (UTC date) as a big-endian integer, `mod 999999 + 1`. Godot computes it with `HashingContext`; Python adds `primordium daily [--date YYYY-MM-DD]`, which prints the same seed. The save header and `summary.json` record `"daily": "YYYY-MM-DD"` for a daily run (`ARCHITECTURE.md` §6, §8). It's UI-side only: the seed then feeds `Sim.new` as usual.
+- **Run score** (new `MVP_SPEC.md` §12.4). A pure function of `summary.json`, using integer arithmetic only, so Godot and Python can't disagree:
+  - Outcome base: WIN > TIMEOUT > ERROR_CATASTROPHE > EXTINCTION.
+  - LUCA speed: fewer ticks from the vent's death to the win scores more.
+  - "Minimal hand": fewer accepted player actions (not counting NAME_CLADE) scores more.
+  - LUCA quality: from the LUCA's genome length `L` and functional-locus count `n_func`. Add `n_func` to `summary.json`'s `luca` block in both writers if it's missing.
+  - Bet points as already defined in §12.1.
+
+  Weights are a tuning choice, proposed in the PR from the sweep below. The ending card shows the total and each component. `summary.json` gets a `"score"` block.
+- **Achievements**, also read from `summary.json`, kept in `user://achievements.json` (local only) and shown on the ending card and the new-run screen:
+  - Hands off: WIN with ≤ 3 accepted actions.
+  - No shelter: WIN without an accepted SHELTER.
+  - Rescue: a bet named below 5% share ends at ≥ 50%.
+  - Fast LUCA: WIN before a tick set from the sweep.
+  - Daily: finish a daily seed.
+- **`tools/score.py`:** scores any `summary.json`, or every seed in a `primordium sweep` folder, with the same rules. It's used for the weight sweep and for the cross-check test.
+
+**Accept**
+- `make test` and `make parity` pass. The goldens and `game/tests/golden/` are unchanged.
+- `test_score.gd`: a scripted run's score equals a hand-checked value, and equals `tools/score.py` on the same exported `summary.json`.
+- Daily seed: for five fixed dates listed in `MVP_SPEC.md` §12.4, Godot, `primordium daily` and the spec agree.
+- A 50-seed autopilot sweep scored with `tools/score.py` is logged in `docs/TUNING_LOG.md`, with the score distribution and each component's range. Eric approves the weights and the Fast LUCA tick.
+- Eric plays one daily seed and sees the score breakdown and at least one achievement on the ending card.
