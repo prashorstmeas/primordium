@@ -5,11 +5,14 @@ SEED  ?= 1
 SEEDS ?= 1:50
 JOBS  ?= 8
 PORT  ?= 8060
+CHECK_SEED ?= 31
 
 PY       := cd sim && $(UV) run --frozen
 GD_TESTS := $(GODOT) --headless --path game -s res://tests/run_tests.gd
+CHECK    := python3 tools/check_export.py build/linux/Primordium.x86_64 runs/seed$(CHECK_SEED)/summary.json \
+            --seed $(CHECK_SEED)
 
-.PHONY: setup params test test-py test-godot golden parity run sweep bench export-win export-web serve-web lint \
+.PHONY: setup params test test-py test-godot golden parity run sweep bench export-win export-web export-linux check-export serve-web templates lint \
         check-godot godot-import
 
 setup:
@@ -63,6 +66,20 @@ export-win: godot-import
 export-web: godot-import
 	mkdir -p build/web
 	$(GODOT) --headless --path game --export-release "Web" $(CURDIR)/build/web/index.html
+
+export-linux: godot-import
+	mkdir -p build/linux
+	$(GODOT) --headless --path game --export-release "Linux" $(CURDIR)/build/linux/Primordium.x86_64
+
+# Exported Linux build vs the Python reference, with the threaded and the inline (Web) twin
+# (run in parallel; each is one game process).
+check-export: export-linux
+	$(MAKE) run SEED=$(CHECK_SEED)
+	$(CHECK) & pid=$$!; $(CHECK) -- --twin=inline || st=1; wait $$pid || st=1; exit $${st:-0}
+
+# Release export templates for the three presets, fetched by range requests (~80 MB, not 1.3 GB).
+templates:
+	python3 tools/fetch_templates.py --godot $(GODOT)
 
 # Single-threaded Web export: no cross-origin isolation headers needed, so any static server works.
 serve-web:

@@ -38,7 +38,9 @@ primordium/
 ├── tools/
 │   ├── build_params.py       # params.json → params.compiled.json (+ warmed fields)
 │   ├── make_golden.py        # writes game/tests/golden/*.json
-│   └── diff_state.py         # compare two state dumps, print first differing field
+│   ├── diff_state.py         # compare two state dumps, print first differing field
+│   ├── fetch_templates.py    # installs the release export templates (make templates)
+│   └── check_export.py       # exported build vs the Python reference (make check-export)
 └── game/                     # Godot 4.7 project (Compatibility renderer)
     ├── project.godot
     ├── export_presets.cfg

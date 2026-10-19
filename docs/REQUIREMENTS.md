@@ -58,7 +58,7 @@ The MVP doesn't need the GPU for simulation: the authoritative sim runs on the C
 |---|---|---|
 | Windows 10/11 64-bit | x86-64 CPU, GPU with OpenGL 3.3, 4 GB RAM, ~200 MB disk | **target** |
 | Web | Current desktop Chrome, Edge or Firefox with WebGL 2; single-threaded export (no special server headers), twin runs inline | M8: `make export-web`, `make serve-web`; seed 31 matches Python in headless Chromium; Eric's browser checks pending |
-| Linux x86-64 | same as Windows | free to add later (same export flow) |
+| Linux x86-64 | same as Windows | M9: `make export-linux`; CI runs the exported build on seed 31 against Python (`make check-export`) |
 | macOS | needs Apple hardware for signing and notarisation | deferred |
 | Mobile | — | out of scope |
 
@@ -76,8 +76,8 @@ mkdir -p ~/bin ~/opt/godot && cd ~/opt/godot
 curl -LO https://github.com/godotengine/godot/releases/download/${GV}-stable/Godot_v${GV}-stable_linux.x86_64.zip
 unzip Godot_v${GV}-stable_linux.x86_64.zip
 ln -sf ~/opt/godot/Godot_v${GV}-stable_linux.x86_64 ~/bin/godot   # ensure ~/bin is on PATH
-# Export templates (needed from M6): download Godot_v${GV}-stable_export_templates.tpz from the
-# same release page and install via Editor → Manage Export Templates → Install from file.
+# Export templates (needed from M6): `make templates` in the project installs only the release
+# templates for Windows, Web and Linux (~80 MB of the 1.3 GB archive) for the Godot on your PATH.
 
 # Project
 cd ~/projects && git init primordium   # or clone your repo, then copy these docs in

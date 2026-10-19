@@ -181,7 +181,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M9 — Linux build and export checks in CI (draft, 18/10/2026: needs Eric's approval before work starts)
+## - [ ] M9 — Linux build and export checks in CI (approved by Eric 19/10/2026)
 
 **Read:** `REQUIREMENTS.md` §5, §6; `ARCHITECTURE.md` §9, §10; `.github/workflows/test.yml`; this section.
 
@@ -189,7 +189,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 **Build**
 - **Export preset "Linux"** (x86_64, `gl_compatibility`, `data/*.json` included, `tests/*` excluded, PCK embedded). `make export-linux` → `build/linux/Primordium.x86_64`.
-- **`tools/fetch_templates.py`** (stdlib only, no new dependency): installs only the release templates the `make export-*` targets use (Windows x86_64, Linux x86_64, Web without threads) for the pinned Godot version. It reads them out of the release `.tpz` with HTTP range requests, so it downloads those files (roughly 200 MB) instead of the full 1.3 GB. `make templates` runs it.
+- **`tools/fetch_templates.py`** (stdlib only, no new dependency): installs only the release templates the `make export-*` targets use (Windows x86_64, Linux x86_64, Web without threads) for the pinned Godot version. It reads them out of the release `.tpz` with HTTP range requests, so it downloads those files (about 80 MB compressed) instead of the full 1.3 GB. `make templates` runs it.
 - **New CI job `export`**, after `test`, with the templates cached by Godot version:
   - `make export-win`, `make export-web` and `make export-linux` must all exit 0. Upload the three builds as workflow artifacts, kept for 7 days.
   - **End-to-end check:** run the exported Linux binary headless with `-- --seed=31 --autostart --speed=4 --quit-on-end`, and again with `--twin=inline` added. Both must print the same outcome, end tick and final `state_hash` as `make run SEED=31`. The second run covers the Web build's inline-twin path in a real export.
