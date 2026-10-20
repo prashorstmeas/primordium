@@ -233,3 +233,38 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 - Daily seed: for five fixed dates listed in `MVP_SPEC.md` §12.4, Godot, `primordium daily` and the spec agree.
 - A 50-seed autopilot sweep scored with `tools/score.py` is logged in `docs/TUNING_LOG.md`, with the score distribution and each component's range. Eric approves the weights and the Fast LUCA tick.
 - Eric plays one daily seed and sees the score breakdown and at least one achievement on the ending card.
+
+---
+
+## - [ ] M11 — Vent maps (draft, 20/10/2026: needs Eric's approval before work starts)
+
+**Read:** `ARCHITECTURE.md` §5, §6, §9; `SIM_MODEL.md` §1–2, §15; `MVP_SPEC.md` §12.3–12.4; `TUNING_LOG.md` (M3 targets, M5 mutators); `IDEAS.md` ("Parameters only: Vent maps"); this section.
+
+**Why:** Every run plays on the same 64×64 world: one vent span, one mineral layout and one flicker pattern. Mutators can't vary these, because those keys feed the build-time warm-up (`ARCHITECTURE.md` §5). Maps are the "Parameters only" item in `IDEAS.md`. They add variety with no model change: the sim, the RNG draw order and the equations stay as they are.
+
+**Build**
+- **`game/data/maps.json`:** a list of maps, each `{id, name, description, overrides}`. The overrides may set only these keys:
+  - `world_seed`, `vent_x0`, `vent_x1` and `mineral_density` (world);
+  - `flicker_period` and `flicker_amp` (schedule).
+
+  `default` has no overrides. Three proposed maps, with exact values to be tuned:
+  - **Narrow vent:** `vent_x0`/`vent_x1` 28/36.
+  - **Mineral-rich:** `mineral_density` 0.1, with a new `world_seed`.
+  - **Restless:** `flicker_period` 200, `flicker_amp` 0.6.
+- **`make params`** also builds `params.<id>.compiled.json` for each non-default map, with its own warm-up. `params.compiled.json` (the default map) stays byte-identical. The CI freshness check covers the new files.
+- **Save header and `summary.json`** gain `"map": "<id>"` (missing means `default`). Replay and F9 load that map's compiled params. The existing `params_sha256` check still refuses a save whose params don't match.
+- **New-run screen:** a map picker, next to the mutators. Maps and mutators combine. The ending card names the map.
+- **Python:** `primordium run|sweep --map <id>`, a shortcut for `--params` with that map's compiled file.
+- **Daily seed** (§12.4) stays on the default map unless Eric prefers the date to pick a map (question below).
+- **Docs:** update `ARCHITECTURE.md` §5 (`maps.json` is a second parameter source) and §6. Update `CLAUDE.md`'s "edit parameters only in `params.json`" rule to include `maps.json`, after Eric agrees.
+
+**Accept**
+- `make test` and `make parity` pass. The default map's compiled params, goldens and seed-31 result (WIN at 13,700, same hash) are unchanged.
+- A parity test runs one golden-style small run per map, checking that Python and Godot give the same hashes there too.
+- `test_replay.gd`: a session on a non-default map saves, replays to the same hash, and refuses to load against the default map's params.
+- For each map, a 50-seed autopilot sweep meets the M3 core targets:
+  - extinction before stage 3 in < 10% of seeds;
+  - win rate 10–35%.
+
+  Logged in `docs/TUNING_LOG.md` with each change, as in M3. Tuning changes `maps.json` only.
+- Eric plays one run on each map and finds them noticeably different.
