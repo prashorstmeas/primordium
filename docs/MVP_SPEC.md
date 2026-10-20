@@ -207,3 +207,18 @@ The weights and thresholds come from the 50-seed autopilot sweep in `TUNING_LOG.
 - **Rewind** (K, or "Rewind…" on the ending card) picks a snapshot of the current branch and starts a **new branch** there: the event log and bets fork at that tick, and the new branch inherits the earlier snapshots. The original branch is kept unchanged.
 - **Multiverse panel.** Branches as a tree: branch tick, outcome and, for a LUCA, its traits. "Switch to selected branch" returns to any branch, including its ending card, so endings can be compared side by side.
 - Each branch runs its own "History without you" twin (§12.2). Snapshots are in memory only; saves (F5) store the current branch's event log.
+
+## 14. The opening (M12)
+
+A skippable, ~50 s 3D cinematic before the first run (`game/ui/cosmos.gd`, shaders in `game/ui/cosmos/`). It tells the player where they are, from the largest scale down to the vent. Captions, in order:
+
+1. **Universe** (11 s): "13.8 billion years ago, the universe began. Gravity has since gathered matter into a web of filaments around vast, empty voids." A point cloud of clusters joined by faint filaments.
+2. **Galaxy** (13 s): "One galaxy among billions, with about 100 billion stars. Far out on a spiral arm, some 26,000 light-years from the centre, an ordinary star forms." A two- or four-armed logarithmic spiral (22–28° pitch) of young blue stars over an older, warmer disc and bulge.
+3. **Solar system** (13 s): "Around it, planets. Only in a narrow band of distances, the habitable or "Goldilocks" zone, is it neither too hot nor too cold for liquid water." Six planets on Keplerian orbits; the habitable zone as a green ring. The camera follows the ocean world inside it, and the guides fade.
+4. **The planet, about 4.2 billion years ago** (14 s): "About 4.2 billion years ago: a young ocean world. On its sea floor, warm alkaline water seeps from hydrothermal vents. LUCA, the last common ancestor of all life, may have begun in places like this." Mostly ocean with a few dark volcanic islands, clouds, an atmosphere rim, a close young Moon, and a dimmer, redder young Sun. The camera descends to the sea and fades underwater.
+
+Sources: universe age (Planck 2018); Sun's distance from the galactic centre (~26,000 light-years); LUCA age (Moody et al. 2024, as in §8); the alkaline-vent hypothesis (§8).
+
+- **When it plays:** automatically on first launch only (`intro_seen` in `user://settings.json`), from "Watch the opening" on the new-run screen, and before each run if "Play the opening before each run" is ticked (off by default). Any key, a click or the Skip button ends it.
+- **Never:** headless, with `--no-intro`, or with `--quit-on-end` or `--autostart`.
+- **Per seed:** the opening is seeded from the run seed (arms, planet layout, sea level), so each seed gets its own look of world. It is UI only and never touches the sim (ARCHITECTURE §10).

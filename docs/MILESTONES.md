@@ -271,7 +271,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M12 — From the cosmos to the vent: a 3D opening (draft, 20/10/2026: needs Eric's approval before work starts)
+## - [ ] M12 — From the cosmos to the vent: a 3D opening (approved by Eric 20/10/2026)
 
 **Read:** `MVP_SPEC.md` §1, §3, §8, §9; `ARCHITECTURE.md` §3, §10; `REQUIREMENTS.md` §5; this section.
 
