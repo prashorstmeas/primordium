@@ -268,3 +268,43 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
   Logged in `docs/TUNING_LOG.md` with each change, as in M3. Tuning changes `maps.json` only.
 - Eric plays one run on each map and finds them noticeably different.
+
+---
+
+## - [ ] M12 — From the cosmos to the vent: a 3D opening (draft, 20/10/2026: needs Eric's approval before work starts)
+
+**Read:** `MVP_SPEC.md` §1, §3, §8, §9; `ARCHITECTURE.md` §3, §10; `REQUIREMENTS.md` §5; this section.
+
+**Why:** The game shows only a flat 2D grid. A short 3D opening would tell the player where they are before the first cell appears. The camera falls from the observable universe into a galaxy, then a solar system, then a young ocean planet in its star's habitable ("Goldilocks") zone. It ends at the alkaline vent on that planet's sea floor, where the run (and LUCA) begins.
+
+**Constraints**
+- **Same renderer:** `gl_compatibility` already supports 3D on desktop (OpenGL 3.3) and in the browser (WebGL 2). No renderer switch, no Godot upgrade (`CLAUDE.md`).
+- **No new dependencies or asset packs.** Everything is procedural: meshes built in code, `MultiMesh` point clouds and small `.gdshader` files. The export grows by at most 2 MB.
+- **The sim is untouched.** The opening is UI only. Its randomness comes from a UI-side `RandomNumberGenerator` seeded from the run seed, never the sim RNG (`ARCHITECTURE.md` §3). Goldens, parity and the seed-31 hash don't change. Each seed gets its own look of planet and system, but the run is the same.
+
+**Build** (new `game/ui/cosmos/`, one `Node3D` scene driven by a single camera path with `Tween`s; about 45–60 s, skippable with any key, click or the Skip button):
+1. **Universe:** a cosmic-web point cloud (tens of thousands of faint points along filaments) and a caption: "13.8 billion years ago, the universe began. Most of it is still empty."
+2. **Galaxy:** a spiral galaxy built from points on logarithmic arms, with a glowing bulge. The camera dives towards an outer arm. Caption: about 100 billion stars, and one ordinary star 26,000 light-years from the centre.
+3. **Solar system:** an emissive star, rocky and giant planets on orbit lines, and the habitable zone as a translucent green ring. The camera follows the planet inside it. Caption: liquid water is possible only in a narrow band of distances from the star.
+4. **The planet, about 4.2 billion years ago:**
+   - a sphere with a procedural ocean-and-island shader, a cloud layer and an atmosphere rim;
+   - a dim, slightly red young star;
+   - the camera descends through the clouds and the ocean surface to the sea floor;
+   - the shot fades into the existing vent view, as stage 1 begins.
+
+   Caption: LUCA, the last universal common ancestor, lived about 4.2 billion years ago (Moody et al. 2024). One idea is that life began at alkaline hydrothermal vents.
+- **Where it plays:** on first launch, on "Watch the opening" from the new-run screen, and optionally before each run (a setting, off by default after the first time).
+- **Runs straight into the game:** the session (sim) starts only when the opening ends or is skipped, so replays, saves and the daily seed are unaffected.
+- **Fallback:** a `--no-intro` launch flag. Headless tests and `--quit-on-end` runs never play the opening.
+- **Docs:** `MVP_SPEC.md` (a new opening section, captions in plain language with sources), `ARCHITECTURE.md` §10 (the 3D scene, its UI-only randomness and its performance budget).
+
+**Accept**
+- `make test`, `make parity` and the CI `export` job pass. The goldens and the seed-31 result are unchanged.
+- A new `test_cosmos.gd` checks that:
+  - the scene instantiates headless and runs through every stage;
+  - skip works at every stage;
+  - it emits `finished` exactly once;
+  - a session started after the opening has the same state hash as one started without it.
+- **Performance:** at least 30 fps throughout the opening on Eric's laptop, both in the Windows `.exe` and in the Web build in Chrome. The Web build still loads without special server headers.
+- Screenshots of each stage are attached to the PR (from the Linux build in CI, or taken locally).
+- **Eric watches it** and approves the look, the length and the captions.
