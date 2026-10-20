@@ -1,0 +1,52 @@
+{
+ "_comment": "Hand-checked score and achievement cases (MVP_SPEC §12.4). Read by sim/tests/test_score.py and game/tests/test_score.gd, so both scorers must agree with each other and with these numbers. Summaries are trimmed to the keys the score reads.",
+ "daily_seeds": {
+  "2026-10-19": 288402,
+  "2026-12-31": 550634,
+  "2027-01-01": 336609,
+  "2028-02-29": 167741,
+  "2030-07-04": 64749
+ },
+ "cases": [
+  {
+   "name": "fast win, two actions, a named clade that paid 87",
+   "summary": {"outcome": "WIN", "end_tick": 13700, "vent_off_tick": 9500, "luca": {"L": 20, "n_func": 19},
+               "events": [{"type": "SHELTER", "accepted": true}, {"type": "STRESS", "accepted": true},
+                          {"type": "NAME_CLADE", "accepted": true}, {"type": "RELOCATE", "accepted": false}],
+               "bets": [{"payout": 87}], "bet_total": 87},
+   "score": {"base": 1000, "speed": 448, "hand": 180, "quality": 190, "bets": 87, "total": 1905},
+   "achievements": ["hands_off", "fast_luca"]
+  },
+  {
+   "name": "fast win without shelter, four actions",
+   "summary": {"outcome": "WIN", "end_tick": 12499, "vent_off_tick": 9500, "luca": {"L": 17, "n_func": 16},
+               "events": [{"type": "RELOCATE", "accepted": true}, {"type": "RELOCATE", "accepted": true},
+                          {"type": "STRESS", "accepted": true}, {"type": "STRESS", "accepted": true}]},
+   "score": {"base": 1000, "speed": 463, "hand": 60, "quality": 188, "bets": 0, "total": 1711},
+   "achievements": ["no_shelter", "fast_luca"]
+  },
+  {
+   "name": "daily timeout, a rescue bet",
+   "summary": {"outcome": "TIMEOUT", "end_tick": 60000, "vent_off_tick": 9500, "luca": null, "events": [],
+               "bets": [{"payout": 96}], "bet_total": 96, "daily": "2026-10-19"},
+   "score": {"base": 300, "speed": 0, "hand": 300, "quality": 0, "bets": 96, "total": 696},
+   "achievements": ["rescue", "daily"]
+  },
+  {
+   "name": "error catastrophe after seven actions",
+   "summary": {"outcome": "ERROR_CATASTROPHE", "end_tick": 15000, "vent_off_tick": 9500, "luca": null,
+               "events": [{"type": "STRESS", "accepted": true}, {"type": "STRESS", "accepted": true},
+                          {"type": "STRESS", "accepted": true}, {"type": "STRESS", "accepted": true},
+                          {"type": "SHELTER", "accepted": true}, {"type": "SHELTER", "accepted": true},
+                          {"type": "SHELTER", "accepted": true}]},
+   "score": {"base": 100, "speed": 0, "hand": 0, "quality": 0, "bets": 0, "total": 100},
+   "achievements": []
+  },
+  {
+   "name": "extinction scores nothing",
+   "summary": {"outcome": "EXTINCTION", "end_tick": 9800, "vent_off_tick": 9500, "luca": null, "events": []},
+   "score": {"base": 0, "speed": 0, "hand": 0, "quality": 0, "bets": 0, "total": 0},
+   "achievements": []
+  }
+ ]
+}

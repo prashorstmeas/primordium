@@ -8,6 +8,7 @@ const Sim := preload("res://sim/sim.gd")
 const Stats := preload("res://sim/stats.gd")
 const Cells := preload("res://sim/cells.gd")
 const Snapshot := preload("res://sim/snapshot.gd")
+const Score := preload("res://ui/score.gd")
 
 const MUTATORS_PATH := "res://data/mutators.compiled.json"
 const BET_THRESHOLD := 0.5  # a bet pays if the named clade holds >= 50% of living cells (§12.1)
@@ -20,6 +21,7 @@ var params: RefCounted
 var run_seed: int
 var mutator_ids: PackedStringArray = []
 var dev_overrides: Dictionary = {}  # launch --set overrides (playtesting only), applied after mutators
+var daily := ""  # "YYYY-MM-DD" when this is the seed of the day (MVP_SPEC §12.4), else ""
 var params_path := ""
 var snapshot_every := SNAPSHOT_EVERY  # tests use a shorter interval on the small world
 var snapshots: Array[PackedByteArray] = []  # compressed full states, oldest first
@@ -214,6 +216,7 @@ func branch(i: int, with_twin: bool = true) -> RefCounted:
 	b.sim = Snapshot.restore(b.params, run_seed, snapshots[i])
 	b.branch_tick = t
 	b.snapshot_every = snapshot_every
+	b.daily = daily
 	for e in log_events:
 		if int(e["t"]) < t:
 			b.log_events.append(e.duplicate(true))
@@ -410,7 +413,8 @@ func luca_info(s: Sim = null) -> Dictionary:
 	for t in 6:
 		traits[NODE_TRAITS[t]] = ph.traits[6 * i + t]
 	return {"id": src.luca_node, "gen": ph.gen[i], "birth_tick": ph.birth_tick[i], "traits": traits,
-			"L": ph.L[i], "func_frac": float(ph.n_func[i]) / float(ph.L[i]) if ph.L[i] > 0 else 0.0}
+			"L": ph.L[i], "n_func": ph.n_func[i],
+			"func_frac": float(ph.n_func[i]) / float(ph.L[i]) if ph.L[i] > 0 else 0.0}
 
 
 ## The save/replay document (ARCHITECTURE §6).
@@ -419,6 +423,8 @@ func save_log() -> Dictionary:
 			"mutators": Array(mutator_ids), "events": log_events.duplicate(true)}
 	if not dev_overrides.is_empty():
 		doc["dev_overrides"] = dev_overrides.duplicate()
+	if daily != "":
+		doc["daily"] = daily
 	return doc
 
 
@@ -447,6 +453,7 @@ static func begin_replay(doc: Dictionary, to_tick: int = -1, params_path: String
 	var ids := PackedStringArray(doc.get("mutators", []))
 	var dev: Dictionary = doc.get("dev_overrides", {})
 	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, with_twin, params_path, dev)
+	s.daily = String(doc.get("daily", ""))
 	var want := String(doc.get("params_sha256", ""))
 	if want != "" and want != s.params.compiled_sha256:
 		replay_error = "This save was made with different params; replaying it would diverge."
@@ -492,13 +499,14 @@ func advance_replay(budget_ms: int) -> bool:
 
 
 func summary() -> Dictionary:
-	return {
+	var out := {
 		"seed": run_seed,
 		"params_sha256": params.compiled_sha256,
 		"mutators": Array(mutator_ids),
 		"dev_overrides": dev_overrides,
 		"outcome": sim.outcome_name(),
 		"end_tick": sim.tick,
+		"vent_off_tick": vent_off_tick(),
 		"luca": luca_info(),
 		"final": sim.stats_history[-1] if not sim.stats_history.is_empty() else null,
 		"events": sim.event_log,
@@ -507,6 +515,17 @@ func summary() -> Dictionary:
 		"twin": twin_summary(),
 		"state_hash": sim.state_hash(),
 	}
+	if daily != "":
+		out["daily"] = daily
+	if sim.outcome != Stats.RUNNING:
+		out["score"] = Score.score(out)
+		out["achievements"] = Array(Score.achievements(out))
+	return out
+
+
+## First tick with the vent fully off (SIM_MODEL §2): stage2_end + wane_ticks of this run's params.
+func vent_off_tick() -> int:
+	return int(params.values["stage2_end"]) + int(params.values["wane_ticks"])
 
 
 func twin_summary() -> Variant:

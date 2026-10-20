@@ -3,6 +3,7 @@ extends Control
 ## (MVP_SPEC §8-10, §12; ARCHITECTURE §10). The UI never writes Sim state except via events.
 ## Playtest launch options (after `--`): --seed=N --autostart --mutators=a,b --set=key=value ...
 ## --speed=1..4 (start speed) --quit-on-end (export the run to user://runs/ and quit when it ends)
+## --daily (with --autostart: play today's seed, MVP_SPEC §12.4)
 
 const Session := preload("res://ui/session.gd")
 const WorldView := preload("res://ui/world_view.gd")
@@ -11,6 +12,7 @@ const CladePanel := preload("res://ui/clade_panel.gd")
 const Plot := preload("res://ui/plot.gd")
 const Stats := preload("res://sim/stats.gd")
 const Saves := preload("res://ui/saves.gd")
+const Score := preload("res://ui/score.gd")
 
 const SPEEDS := [10.0, 40.0, 160.0, -1.0]  # ticks/s for 1x, 4x, 16x; -1 = Max
 const SPEED_NAMES: PackedStringArray = ["1×", "4×", "16×", "Max"]
@@ -71,6 +73,9 @@ var _toast_until := 0
 var _new_run := PanelContainer.new()
 var _seed_box := SpinBox.new()
 var _mutator_checks := {}
+var _achievements_label := Label.new()
+var achievements_path := Score.ACHIEVEMENTS_PATH  # tests point this elsewhere
+var _fresh_achievements := PackedStringArray()  # unlocked for the first time by the run on the ending card
 var _onboard := PanelContainer.new()
 var _onboard_title := Label.new()
 var _onboard_body := Label.new()
@@ -116,6 +121,7 @@ func _apply_launch_args() -> void:
 	var sets := PackedStringArray()
 	var ids := PackedStringArray()
 	var auto := false
+	var daily := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seed="):
 			_seed_box.value = int(a.substr(7))
@@ -125,6 +131,8 @@ func _apply_launch_args() -> void:
 			ids = a.substr(11).split(",", false)
 		elif a == "--autostart":
 			auto = true
+		elif a == "--daily":
+			daily = true
 		elif a.begins_with("--speed="):
 			_start_speed = clampi(int(a.substr(8)) - 1, 0, SPEEDS.size() - 1)
 		elif a == "--quit-on-end":
@@ -133,7 +141,9 @@ func _apply_launch_args() -> void:
 	for mid in ids:
 		if _mutator_checks.has(mid):
 			_mutator_checks[mid].button_pressed = true
-	if auto:
+	if auto and daily:
+		_on_daily()
+	elif auto:
 		_on_start()
 
 
@@ -185,30 +195,54 @@ func _build_new_run() -> void:
 		cb.text = "%s: %s" % [table[mid]["name"], table[mid]["description"]]
 		_mutator_checks[mid] = cb
 		box.add_child(cb)
+	var row := HBoxContainer.new()
 	var start := Button.new()
 	start.text = "Start"
 	start.pressed.connect(_on_start)
-	box.add_child(start)
+	row.add_child(start)
+	var daily := Button.new()
+	daily.text = "Today's seed (%s, UTC)" % Score.today_utc()
+	daily.pressed.connect(_on_daily)
+	row.add_child(daily)
+	box.add_child(row)
+	_achievements_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_achievements_label.custom_minimum_size = Vector2(570, 0)
+	box.add_child(_achievements_label)
 	_new_run.add_child(box)
 
 
 func _show_new_run() -> void:
+	var have := Score.load_unlocked(achievements_path)
+	_achievements_label.text = "Achievements: %d of %d unlocked" % [have.size(), Score.ACHIEVEMENTS.size()]
 	_new_run.visible = true
 	_ending.visible = false
 	_onboard.visible = false
 
 
-func _on_start() -> void:
+func _checked_mutators() -> PackedStringArray:
 	var ids := PackedStringArray()
 	for mid: String in _mutator_checks:
 		if _mutator_checks[mid].button_pressed:
 			ids.append(mid)
-	_start_session(int(_seed_box.value), ids)
+	return ids
 
 
-func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "") -> void:
+func _on_start() -> void:
+	_start_session(int(_seed_box.value), _checked_mutators())
+
+
+## The seed of the day (MVP_SPEC §12.4), with whatever mutators are ticked.
+func _on_daily() -> void:
+	var date := Score.today_utc()
+	_seed_box.value = Score.daily_seed(date)
+	_start_session(Score.daily_seed(date), _checked_mutators(), "", date)
+
+
+func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "", daily: String = "") -> void:
 	_reset_multiverse()
-	_adopt_session(Session.new(seed_value, ids, true, params_path, _dev_overrides))
+	var s := Session.new(seed_value, ids, true, params_path, _dev_overrides)
+	s.daily = daily
+	_adopt_session(s)
 	branches.append({"id": 0, "parent": -1, "tick": 0, "session": session})
 	current_branch = 0
 	speed = _start_speed
@@ -283,6 +317,7 @@ func _show_ending() -> void:
 		if ch != _twin_label and ch != _ending_plot:
 			ch.queue_free()
 	var name: String = session.sim.outcome_name()
+	_fresh_achievements = Score.unlock(Score.achievements(session.summary()), achievements_path)
 	var title := Label.new()
 	title.text = ENDING_TEXT[name][0]
 	title.add_theme_font_size_override("font_size", 26)
@@ -319,8 +354,8 @@ func _show_ending() -> void:
 func _facts_text() -> String:
 	var lines := PackedStringArray()
 	var sim: RefCounted = session.sim
-	lines.append("Seed %d · ended at tick %d · final state hash %s" % [session.run_seed, sim.tick,
-			sim.state_hash()])
+	lines.append("Seed %d%s · ended at tick %d · final state hash %s" % [session.run_seed,
+			" (seed of the day %s)" % session.daily if session.daily != "" else "", sim.tick, sim.state_hash()])
 	if not session.mutator_ids.is_empty():
 		var table := Session.load_mutators()
 		var names := PackedStringArray()
@@ -342,6 +377,15 @@ func _facts_text() -> String:
 			lines.append("  %s · named at tick %d with %d%%, ended with %d%%: %d points" % [b["name"],
 					b["tick"], roundi(100.0 * b["share"]), roundi(100.0 * b["final_share"]), b["payout"]])
 		lines.append("  Total: %d points" % session.bet_total())
+	var summ: Dictionary = session.summary()
+	var sc: Dictionary = summ.get("score", Score.score(summ))
+	var parts := PackedStringArray()
+	for k: String in Score.PART_NAMES:
+		parts.append("%s %d" % [Score.PART_NAMES[k], sc[k]])
+	lines.append("Score: %d  (%s)" % [sc["total"], " · ".join(parts)])
+	var got := Score.achievements(summ)
+	for a in got:
+		lines.append("  Achievement: %s%s" % [Score.ACHIEVEMENT_NAMES[a], "  (new!)" if _fresh_achievements.has(a) else ""])
 	return "\n".join(lines)
 
 
@@ -381,7 +425,7 @@ func _on_play_again() -> void:
 
 
 func _on_replay_seed() -> void:
-	_start_session(session.run_seed, session.mutator_ids)
+	_start_session(session.run_seed, session.mutator_ids, "", session.daily)
 
 
 func _on_export() -> void:

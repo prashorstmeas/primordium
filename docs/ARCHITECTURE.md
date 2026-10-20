@@ -202,6 +202,7 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
 
 - The log holds every event the player *issued*, including ones the sim rejects. Replay revalidates, so rejections reproduce.
 - `mutators` lists the active mutator ids (MVP_SPEC §12.3), in the order chosen; load applies their overrides from `game/data/mutators.json` before `Sim.new`. Missing or empty means none.
+- `daily` (optional, `"YYYY-MM-DD"`) marks a seed of the day (MVP_SPEC §12.4). Replay and branches keep it; the sim never reads it.
 - **Load** = `Sim.new(params, seed)`, then step with events re-queued at their `t` until reaching the saved tick (headless at Max speed behind a progress bar). Events stamped with the saved tick itself (issued but not yet applied when saving) are re-queued after the replay stops, so they apply on the next step as in the original run.
 - **Replay check** = the final `state_hash` must equal the one stored in the save's sidecar `*.hash` file.
 - **Files** (`ui/saves.gd`): `user://saves/<YYYY-MM-DD_HH-MM-SS>_seed<seed>_t<tick>.json` holds the log above plus `"tick"`; the sidecar `<same name>.hash` is one line, `<tick> <state_hash>`. A save whose `params_sha256` differs from the loaded params is refused rather than replayed.
@@ -216,7 +217,7 @@ All `(dx, dy)` with `|dx| ≤ 3` and `|dy| ≤ 3`, sorted by key `(dx*dx + dy*dy
 |---|---|---|
 | `timeseries.csv` | both | one row per check: `tick, stage, vent, pop, median_gen, mean_p, mean_q, mean_h, mean_r, mean_s, mean_m, mean_L, mean_func_frac, median_p, median_q, median_L, births, deaths, named_clades, criteria_met, streak_gens` |
 | `tree.nwk` | both | pruned Newick (`SIM_MODEL.md` §12) |
-| `summary.json` | both | seed, params hash, outcome, end tick, LUCA node (id, gen, birth tick, traits), final `state_hash` |
+| `summary.json` | both | seed, params hash, outcome, end tick, `vent_off_tick`, LUCA node (id, gen, birth tick, traits, `L`, `n_func`), final `state_hash`; the game adds bets, twin, `daily`, and for a finished run `score` and `achievements` (MVP_SPEC §12.4) |
 | `events.json` | game | the event log (§6) |
 
 The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python writes to `--out`. In the Web build `user://` is the browser's IndexedDB, so "Export run" also downloads the four files as `<same name>.zip` (one folder inside), and "Open folder" is hidden.

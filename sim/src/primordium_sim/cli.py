@@ -1,16 +1,19 @@
-"""Command-line entry point: primordium run | sweep.
+"""Command-line entry point: primordium run | sweep | daily.
 
   primordium run --seed N [--ticks T] [--events file.json] [--params path] [--set k=v ...] --out DIR
   primordium sweep --seeds A:B [--jobs J] [--ticks T] [--params path] [--set k=v ...] --out DIR
+  primordium daily [--date YYYY-MM-DD]
 
 `run` writes timeseries.csv, tree.nwk and summary.json (ARCHITECTURE §8). `sweep` runs seeds
 A..B inclusive in parallel, writes those three files per seed under seed<N>/, plus sweep.csv.
+`daily` prints the seed of the day (UTC date by default; MVP_SPEC §12.4).
 `--set` overrides values that don't change the world build (e.g. init_q=0); use
 tools/build_params.py --set for grid, vent, minerals or warm-up changes.
 """
 
 import argparse
 import csv
+import datetime as dt
 import json
 import sys
 import time
@@ -18,6 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from . import params as P
+from . import score as S
 from .phylogeny import NODE_TRAITS
 from .sim import Sim
 from .stats import COLUMNS
@@ -50,7 +54,7 @@ def luca_info(sim: Sim) -> dict | None:
     i = ph.index[sim.luca_node]
     return {"id": sim.luca_node, "gen": ph.gen[i], "birth_tick": ph.birth_tick[i],
             "traits": dict(zip(NODE_TRAITS, ph.traits[i], strict=True)), "L": ph.L[i],
-            "func_frac": ph.n_func[i] / ph.L[i] if ph.L[i] else 0.0}
+            "n_func": ph.n_func[i], "func_frac": ph.n_func[i] / ph.L[i] if ph.L[i] else 0.0}
 
 
 def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict) -> dict:
@@ -66,6 +70,7 @@ def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict) -> dict:
         "overrides": overrides,
         "outcome": sim.outcome_name,
         "end_tick": sim.tick,
+        "vent_off_tick": sim.params.values["stage2_end"] + sim.params.values["wane_ticks"],
         "luca": luca_info(sim),
         "final": sim.stats_history[-1] if sim.stats_history else None,
         "events": sim.event_log,
@@ -126,7 +131,14 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("sweep", parents=[common], help="many seeds in parallel")
     s.add_argument("--seeds", required=True, help="A:B inclusive")
     s.add_argument("--jobs", type=int, default=1)
+    d = sub.add_parser("daily", help="print the seed of the day")
+    d.add_argument("--date", type=dt.date.fromisoformat, default=None,
+                   help="YYYY-MM-DD (default: today, UTC)")
     args = ap.parse_args(argv)
+
+    if args.cmd == "daily":
+        print(S.daily_seed(args.date or S.today_utc()))
+        return 0
 
     if args.cmd == "run":
         evts = load_events(args.events) if args.events else None

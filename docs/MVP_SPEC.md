@@ -173,6 +173,34 @@ Optional modifiers chosen on the new-run screen, stacked like difficulty levels.
 - The ending card lists the active mutators. Exact values are tuning choices: before release, each preset gets a short Python sweep (M3 harness) to confirm the win rate stays above 0 and below the default.
 
 
+### 12.4 Daily seed and run score (M10)
+
+UI-side only: computed from a finished run's `summary.json`, never fed back into the sim. Implemented twice, `game/ui/score.gd` and `sim/src/primordium_sim/score.py`; both pass the hand-checked cases in `game/tests/fixtures/score_cases.json`.
+
+**Daily seed.** Seed = the first 4 bytes of `sha256("primordium-daily-YYYY-MM-DD")` (the UTC date) as a big-endian integer, `mod 999999 + 1`. "Today's seed" on the new-run screen, `--daily` at launch, or `primordium daily [--date]` in Python. A daily run records `"daily": "YYYY-MM-DD"` in its save header and `summary.json`. Check values: 2026-10-19 → 288402, 2026-12-31 → 550634, 2027-01-01 → 336609, 2028-02-29 → 167741, 2030-07-04 → 64749.
+
+**Score.** Integer arithmetic only (`//` floors; every operand is ≥ 0, so GDScript's truncating `/` agrees). `actions` = accepted events other than NAME_CLADE. `after` = `max(0, end_tick − vent_off_tick)`, where `vent_off_tick` = `stage2_end + wane_ticks` of the run's params (mutators included).
+
+| Part | Value |
+|---|---|
+| Outcome | WIN 1000, TIMEOUT 300, ERROR_CATASTROPHE 100, EXTINCTION 0 |
+| LUCA speed (WIN only) | `max(0, 500 − 500·after // 40000)` |
+| Minimal hand (not EXTINCTION) | `max(0, 300 − 60·actions)` |
+| LUCA quality (WIN only) | `200·n_func // L` of the LUCA node |
+| Bets | `bet_total` (§12.1; 0 when absent) |
+
+**Achievements**, kept per machine in `user://achievements.json` (id → first date):
+
+| Id | Earned when |
+|---|---|
+| `hands_off` | WIN with ≤ 3 actions |
+| `no_shelter` | WIN without an accepted SHELTER |
+| `rescue` | a bet paid ≥ 95 points (named at ≤ about 5% share) |
+| `fast_luca` | WIN with `after` ≤ 10000 |
+| `daily` | the run was a daily seed |
+
+The weights and thresholds come from the 50-seed autopilot sweep in `TUNING_LOG.md` (M10).
+
 ## 13. Rewind and the multiverse (M7, stretch)
 
 - **Snapshots.** Every 1,000 ticks the game captures the full state (fields, cells, RNG, phylogeny, counters, cooldowns, stress zones, stats history, event log), zstd-compressed (~170 KB on the full world). At most 30 per branch are kept; over the cap, every second snapshot in the older half is dropped, so early rewinds stay possible.
