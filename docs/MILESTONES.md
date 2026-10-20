@@ -203,7 +203,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M10 — Daily seed and run score (approved by Eric 19/10/2026)
+## - [x] M10 — 2026-10-20 — Daily seed, run score and achievements; game and Python scorers agree on hand-checked cases and on seed 31 (1,933); constants set from a 50-seed sweep (Eric's approval of the constants and daily-seed playtest not yet done)
 
 **Read:** `MVP_SPEC.md` §7, §8, §12; `ARCHITECTURE.md` §3, §6, §8; `IDEAS.md` ("Game mechanics for variety and fun", *No model change*); this section.
 
