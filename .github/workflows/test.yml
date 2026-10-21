@@ -55,14 +55,16 @@ jobs:
       - name: Lint
         run: make lint
 
-      - name: Compiled params and mutators are current
+      - name: Compiled params, mutators and maps are current
         run: |
           make params
-          git diff --exit-code -- game/data/ || { echo "::error::params.compiled.json or mutators.compiled.json is stale; run make params and commit"; exit 1; }
+          git add -N game/data/  # so a new map's file that wasn't committed shows up in the diff
+          git diff --exit-code -- game/data/ || { echo "::error::Compiled params (default or a map's) or mutators.compiled.json is stale; run make params and commit"; exit 1; }
 
       - name: Goldens match the Python reference
         run: |
           make golden
+          git add -N game/tests/golden/
           git diff --exit-code -- game/tests/golden/ || { echo "::error::Goldens differ from what the Python reference produces; run make golden (only after a model change in sim/)"; exit 1; }
 
       - name: Tests (Python + Godot headless)

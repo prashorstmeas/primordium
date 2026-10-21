@@ -1,0 +1,35 @@
+[
+  {
+    "id": "default",
+    "name": "Default vent",
+    "description": "A 16-site vent with sparse minerals and a gentle stage-2 flicker.",
+    "overrides": {}
+  },
+  {
+    "id": "narrow_vent",
+    "name": "Narrow vent",
+    "description": "The vent is 8 sites wide instead of 16: less food, more crowding at the source.",
+    "overrides": {
+      "vent_x0": 28,
+      "vent_x1": 36
+    }
+  },
+  {
+    "id": "mineral_rich",
+    "name": "Mineral-rich",
+    "description": "Twice the catalytic mineral sites, laid out differently: more free organics away from the vent.",
+    "overrides": {
+      "world_seed": 20261021,
+      "mineral_density": 0.1
+    }
+  },
+  {
+    "id": "restless",
+    "name": "Restless",
+    "description": "In stage 2 the vent flickers twice as often and drops to 40% instead of 60%.",
+    "overrides": {
+      "flicker_period": 200,
+      "flicker_amp": 0.6
+    }
+  }
+]

@@ -136,7 +136,7 @@ Every ending card also shows the **prediction score** (§12.1) and the **"Histor
 
 ## 12. Run variety (added 17/10/2026)
 
-Three mechanics that give each run a goal beyond survival, a payoff at the end, and replay variety. None changes the simulation model: they are scoring, presentation and parameter presets, so parity is unaffected.
+Mechanics that give each run a goal beyond survival, a payoff at the end, and replay variety. None changes the simulation model: they are scoring, presentation and parameter presets, so parity is unaffected.
 
 ### 12.1 Name as a prediction bet
 
@@ -200,6 +200,22 @@ UI-side only: computed from a finished run's `summary.json`, never fed back into
 | `daily` | the run was a daily seed |
 
 The weights and thresholds come from the 50-seed autopilot sweep in `TUNING_LOG.md` (M10).
+
+### 12.5 Vent maps (M11)
+
+A **vent map** is a different world for the same model: where the vent sits, where the minerals are, and how the vent flickers in stage 2. Picked on the new-run screen ("Vent map"), with `--map=<id>` at launch, or `primordium run|sweep --map <id>` in Python. Maps and mutators combine. Maps live in `game/data/maps.json`; each non-default map has its own compiled params with its own warm-up (ARCHITECTURE §5).
+
+| Map | Overrides | What changes |
+|---|---|---|
+| Default vent | none | the M3 world |
+| Narrow vent | `vent_x0` 28, `vent_x1` 36 (default 24, 40) | half the vent width: less food, more crowding at the source |
+| Mineral-rich | `world_seed` 20261021, `mineral_density` 0.1 (default 20261006, 0.05) | twice the catalytic sites, in a different layout |
+| Restless | `flicker_period` 200, `flicker_amp` 0.6 (default 400, 0.4) | stage 2 flickers twice as often, down to 40% |
+
+- The save header and `summary.json` record `"map"` (missing means `default`). Load uses that map's params.
+- The ending card names the map.
+- The **seed of the day** (§12.4) is always on the default map, so every player's daily run is on the same world.
+- Each map's values are tuned so a 50-seed autopilot sweep meets the M3 core targets (extinction before stage 3 < 10%, win rate 10–35%); see `TUNING_LOG.md` (M11).
 
 ## 13. Rewind and the multiverse (M7, stretch)
 

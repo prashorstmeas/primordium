@@ -272,3 +272,33 @@ func test_daily_button_starts_todays_seed() -> void:
 	root.remove_child(main)
 	main.free()
 	DirAccess.remove_absolute(TEST_ACHIEVEMENTS)
+
+
+## M11: the map picker starts the run on that map, the ending card names it, Play again keeps it,
+## and the seed of the day stays on the default map whatever is picked.
+func test_map_picker() -> void:
+	var root: Window = (Engine.get_main_loop() as SceneTree).root
+	var main: Control = load("res://ui/main.tscn").instantiate()
+	main.achievements_path = TEST_ACHIEVEMENTS
+	root.add_child(main)
+	check_eq(main._map_pick.item_count, Session.load_maps().size(), "every map listed")
+	check_eq(main._selected_map(), "default", "default map preselected")
+	main._select_map("restless")
+	check(main._map_about.text.contains("flickers"), "description shown: " + main._map_about.text)
+	main._seed_box.value = 5
+	main._on_start()
+	check_eq(main.session.map_id, "restless", "run on the picked map")
+	check_eq(main.session.params_path, "res://data/params.restless.compiled.json", "map's params")
+	check(main._facts_text().contains("on Restless"), "ending card names the map")
+	var first: RefCounted = main.session
+	main._on_play_again()
+	check(main.session != first and main.session.map_id == "restless", "Play again keeps the map")
+	main._on_daily()
+	check_eq(main.session.map_id, "default", "daily seed on the default map")
+	check(main._facts_text().contains("on Default vent"), "default named too")
+	main._select_map("atlantis")  # unknown: a warning, and the pick stays
+	check_eq(main._selected_map(), "restless", "unknown map ignored")
+	main.session.abandon_twin()
+	root.remove_child(main)
+	main.free()
+	DirAccess.remove_absolute(TEST_ACHIEVEMENTS)

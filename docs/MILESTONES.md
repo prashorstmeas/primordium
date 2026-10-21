@@ -236,7 +236,7 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 
 ---
 
-## - [ ] M11 — Vent maps (draft, 20/10/2026: needs Eric's approval before work starts)
+## - [ ] M11 — Vent maps (approved by Eric 21/10/2026)
 
 **Read:** `ARCHITECTURE.md` §5, §6, §9; `SIM_MODEL.md` §1–2, §15; `MVP_SPEC.md` §12.3–12.4; `TUNING_LOG.md` (M3 targets, M5 mutators); `IDEAS.md` ("Parameters only: Vent maps"); this section.
 

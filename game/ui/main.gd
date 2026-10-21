@@ -1,7 +1,7 @@
 extends Control
 ## Main scene: frame loop, speed, input routing, new-run screen, onboarding and ending cards
 ## (MVP_SPEC §8-10, §12; ARCHITECTURE §10). The UI never writes Sim state except via events.
-## Playtest launch options (after `--`): --seed=N --autostart --mutators=a,b --set=key=value ...
+## Playtest launch options (after `--`): --seed=N --autostart --map=id --mutators=a,b --set=key=value ...
 ## --speed=1..4 (start speed) --quit-on-end (export the run to user://runs/ and quit when it ends)
 ## --daily (with --autostart: play today's seed, MVP_SPEC §12.4) --no-intro (never play the opening)
 
@@ -75,6 +75,9 @@ var _toast_until := 0
 var _new_run := PanelContainer.new()
 var _seed_box := SpinBox.new()
 var _mutator_checks := {}
+var _map_pick := OptionButton.new()
+var _map_ids: PackedStringArray = []
+var _map_about := Label.new()
 var _achievements_label := Label.new()
 var achievements_path := Score.ACHIEVEMENTS_PATH  # tests point this elsewhere
 var _fresh_achievements := PackedStringArray()  # unlocked for the first time by the run on the ending card
@@ -137,6 +140,8 @@ func _apply_launch_args() -> void:
 			_seed_box.value = int(a.substr(7))
 		elif a.begins_with("--set="):
 			sets.append(a.substr(6))
+		elif a.begins_with("--map="):
+			_select_map(a.substr(6))
 		elif a.begins_with("--mutators="):
 			ids = a.substr(11).split(",", false)
 		elif a == "--autostart":
@@ -199,6 +204,22 @@ func _build_new_run() -> void:
 	_seed_box.value = 1
 	seed_row.add_child(_seed_box)
 	box.add_child(seed_row)
+	var map_row := HBoxContainer.new()
+	var mapl := Label.new()
+	mapl.text = "Vent map"
+	map_row.add_child(mapl)
+	for m: Dictionary in Session.load_maps():
+		_map_ids.append(m["id"])
+		_map_pick.add_item(m["name"])
+		_map_pick.set_item_tooltip(_map_pick.item_count - 1, m["description"])
+	_map_pick.item_selected.connect(func(_i: int) -> void: _update_map_about())
+	map_row.add_child(_map_pick)
+	box.add_child(map_row)
+	_map_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_about.custom_minimum_size = Vector2(570, 0)
+	_map_about.add_theme_color_override("font_color", Color(0.7, 0.74, 0.82))
+	box.add_child(_map_about)
+	_update_map_about()
 	var ml := Label.new()
 	ml.text = "Mutators (optional, stackable)"
 	box.add_child(ml)
@@ -215,6 +236,7 @@ func _build_new_run() -> void:
 	row.add_child(start)
 	var daily := Button.new()
 	daily.text = "Today's seed (%s, UTC)" % Score.today_utc()
+	daily.tooltip_text = "Everyone gets the same seed today, always on the Default vent map."
 	daily.pressed.connect(_on_daily)
 	row.add_child(daily)
 	box.add_child(row)
@@ -242,6 +264,23 @@ func _show_new_run() -> void:
 	_onboard.visible = false
 
 
+func _selected_map() -> String:
+	return _map_ids[maxi(_map_pick.selected, 0)]
+
+
+func _select_map(id: String) -> void:
+	var i := _map_ids.find(id)
+	if i < 0:
+		push_warning("unknown map %s; keeping %s" % [id, _selected_map()])
+		return
+	_map_pick.select(i)
+	_update_map_about()
+
+
+func _update_map_about() -> void:
+	_map_about.text = Session.load_maps()[maxi(_map_pick.selected, 0)]["description"]
+
+
 func _checked_mutators() -> PackedStringArray:
 	var ids := PackedStringArray()
 	for mid: String in _mutator_checks:
@@ -251,23 +290,24 @@ func _checked_mutators() -> PackedStringArray:
 
 
 func _on_start() -> void:
-	_begin(int(_seed_box.value), _checked_mutators(), "")
+	_begin(int(_seed_box.value), _checked_mutators(), "", _selected_map())
 
 
-## The seed of the day (MVP_SPEC §12.4), with whatever mutators are ticked.
+## The seed of the day (MVP_SPEC §12.4), with whatever mutators are ticked. Always the default map,
+## so everyone's daily run is on the same world.
 func _on_daily() -> void:
 	var date := Score.today_utc()
 	_seed_box.value = Score.daily_seed(date)
-	_begin(Score.daily_seed(date), _checked_mutators(), date)
+	_begin(Score.daily_seed(date), _checked_mutators(), date, Session.DEFAULT_MAP)
 
 
 ## Start a run, after the opening when "Play the opening before each run" is on. The sim session is
 ## created only once the opening has finished, so the opening can't affect it.
-func _begin(seed_value: int, ids: PackedStringArray, daily: String) -> void:
+func _begin(seed_value: int, ids: PackedStringArray, daily: String, map: String = Session.DEFAULT_MAP) -> void:
 	if _intro_allowed() and not _launch_auto and bool(_settings().get("intro_every_run", false)):
-		_play_intro(seed_value, func() -> void: _start_session(seed_value, ids, "", daily))
+		_play_intro(seed_value, func() -> void: _start_session(seed_value, ids, "", daily, map))
 	else:
-		_start_session(seed_value, ids, "", daily)
+		_start_session(seed_value, ids, "", daily, map)
 
 
 # --- the opening (M12) ----------------------------------------------------------------------
@@ -314,9 +354,10 @@ func _set_setting(key: String, value: Variant) -> void:
 	f.close()
 
 
-func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "", daily: String = "") -> void:
+func _start_session(seed_value: int, ids: PackedStringArray, params_path: String = "", daily: String = "",
+		map: String = Session.DEFAULT_MAP) -> void:
 	_reset_multiverse()
-	var s := Session.new(seed_value, ids, true, params_path, _dev_overrides)
+	var s := Session.new(seed_value, ids, true, params_path, _dev_overrides, map)
 	s.daily = daily
 	_adopt_session(s)
 	branches.append({"id": 0, "parent": -1, "tick": 0, "session": session})
@@ -430,8 +471,9 @@ func _show_ending() -> void:
 func _facts_text() -> String:
 	var lines := PackedStringArray()
 	var sim: RefCounted = session.sim
-	lines.append("Seed %d%s · ended at tick %d · final state hash %s" % [session.run_seed,
-			" (seed of the day %s)" % session.daily if session.daily != "" else "", sim.tick, sim.state_hash()])
+	lines.append("Seed %d%s on %s · ended at tick %d · final state hash %s" % [session.run_seed,
+			" (seed of the day %s)" % session.daily if session.daily != "" else "",
+			Session.map_name(session.map_id), sim.tick, sim.state_hash()])
 	if not session.mutator_ids.is_empty():
 		var table := Session.load_mutators()
 		var names := PackedStringArray()
@@ -497,11 +539,11 @@ static func _outcome_phrase(s: RefCounted) -> String:
 
 
 func _on_play_again() -> void:
-	_start_session(randi_range(1, 999999), session.mutator_ids)  # UI-side randomness only
+	_start_session(randi_range(1, 999999), session.mutator_ids, "", "", session.map_id)  # UI-side randomness only
 
 
 func _on_replay_seed() -> void:
-	_start_session(session.run_seed, session.mutator_ids, "", session.daily)
+	_start_session(session.run_seed, session.mutator_ids, "", session.daily, session.map_id)
 
 
 func _on_export() -> void:
@@ -810,7 +852,9 @@ func _show_load_panel() -> void:
 		_load_list.set_item_disabled(0, true)
 	for sv in _load_saves:
 		var muts := "" if sv["mutators"].is_empty() else "   [" + ", ".join(PackedStringArray(sv["mutators"])) + "]"
-		_load_list.add_item("%s   seed %d   tick %d%s" % [sv["name"].get_slice("_seed", 0), sv["seed"], sv["tick"], muts])
+		var map := "" if sv["map"] == Session.DEFAULT_MAP else "   " + Session.map_name(sv["map"])
+		_load_list.add_item("%s   seed %d   tick %d%s%s" % [sv["name"].get_slice("_seed", 0), sv["seed"], sv["tick"],
+				map, muts])
 	_load_panel.visible = true
 	paused = true
 

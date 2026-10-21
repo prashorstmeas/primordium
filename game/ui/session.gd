@@ -1,5 +1,5 @@
 extends RefCounted
-## One play session: the Sim, the issued-event log, mutators, prediction bets, the "History
+## One play session: the Sim, the issued-event log, vent map, mutators, prediction bets, the "History
 ## without you" twin, export and replay (MVP_SPEC §8, §12; ARCHITECTURE §6, §8).
 ## No UI here, so tests drive it headless. The UI calls issue() and step() only.
 
@@ -11,6 +11,8 @@ const Snapshot := preload("res://sim/snapshot.gd")
 const Score := preload("res://ui/score.gd")
 
 const MUTATORS_PATH := "res://data/mutators.compiled.json"
+const MAPS_PATH := "res://data/maps.json"
+const DEFAULT_MAP := "default"
 const BET_THRESHOLD := 0.5  # a bet pays if the named clade holds >= 50% of living cells (§12.1)
 const NODE_TRAITS: PackedStringArray = ["p", "q", "h", "r", "s", "m"]
 const SNAPSHOT_EVERY := 1000  # ticks (MILESTONES M7)
@@ -19,6 +21,7 @@ const SNAPSHOT_CAP := 30
 var sim: Sim
 var params: RefCounted
 var run_seed: int
+var map_id := DEFAULT_MAP  # vent map (MILESTONES M11): which compiled params the run uses
 var mutator_ids: PackedStringArray = []
 var dev_overrides: Dictionary = {}  # launch --set overrides (playtesting only), applied after mutators
 var daily := ""  # "YYYY-MM-DD" when this is the seed of the day (MVP_SPEC §12.4), else ""
@@ -61,6 +64,29 @@ static func load_mutators() -> Dictionary:
 	return out
 
 
+## Vent maps in picker order, `default` first: [{id, name, description, overrides}]. Only the id,
+## name and description are read here; each map's values come from its own compiled params file.
+static func load_maps() -> Array:
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(MAPS_PATH))
+	assert(doc is Array, "cannot read " + MAPS_PATH)
+	return doc
+
+
+static func map_name(id: String) -> String:
+	for m: Dictionary in load_maps():
+		if m["id"] == id:
+			return m["name"]
+	return id
+
+
+## Compiled params for a map ("" if this build doesn't have it).
+static func map_path(id: String) -> String:
+	if id == DEFAULT_MAP:
+		return Params.default_path()
+	var path := "res://data/params.%s.compiled.json" % id
+	return path if FileAccess.file_exists(path) else ""
+
+
 static func build_params(ids: PackedStringArray, path: String = "") -> RefCounted:
 	var base: RefCounted = Params.load_file(path if path != "" else Params.default_path())
 	if ids.is_empty():
@@ -73,13 +99,16 @@ static func build_params(ids: PackedStringArray, path: String = "") -> RefCounte
 	return base.with_values(over)
 
 
+## `params_path` (tests) replaces the map's compiled params; otherwise the map picks them.
 func _init(seed_value: int, mutators: PackedStringArray = [], with_twin: bool = false,
-		params_path: String = "", overrides: Dictionary = {}) -> void:
+		params_path: String = "", overrides: Dictionary = {}, map: String = DEFAULT_MAP) -> void:
 	run_seed = seed_value
 	mutator_ids = mutators
 	dev_overrides = overrides
-	self.params_path = params_path
-	params = _with_dev(build_params(mutators, params_path))
+	map_id = map
+	self.params_path = params_path if params_path != "" else map_path(map)
+	assert(self.params_path != "", "unknown map " + map)
+	params = _with_dev(build_params(mutators, self.params_path))
 	if not mutators.is_empty():
 		var table := load_mutators()
 		for mid in mutators:
@@ -211,7 +240,7 @@ func _thin_snapshots() -> void:
 ## A new branch from snapshot `i`: same seed, mutators and overrides; the event log, bets and
 ## snapshots fork at the snapshot's tick. It gets its own twin, since it may run longer.
 func branch(i: int, with_twin: bool = true) -> RefCounted:
-	var b: RefCounted = load("res://ui/session.gd").new(run_seed, mutator_ids, false, params_path, dev_overrides)
+	var b: RefCounted = load("res://ui/session.gd").new(run_seed, mutator_ids, false, params_path, dev_overrides, map_id)
 	var t: int = snapshot_ticks[i]
 	b.sim = Snapshot.restore(b.params, run_seed, snapshots[i])
 	b.branch_tick = t
@@ -419,7 +448,7 @@ func luca_info(s: Sim = null) -> Dictionary:
 
 ## The save/replay document (ARCHITECTURE §6).
 func save_log() -> Dictionary:
-	var doc := {"format": 1, "seed": run_seed, "params_sha256": params.compiled_sha256,
+	var doc := {"format": 1, "seed": run_seed, "map": map_id, "params_sha256": params.compiled_sha256,
 			"mutators": Array(mutator_ids), "events": log_events.duplicate(true)}
 	if not dev_overrides.is_empty():
 		doc["dev_overrides"] = dev_overrides.duplicate()
@@ -445,14 +474,18 @@ var _replay_to := -1
 var replaying := false
 
 
-## Start a replay (ARCHITECTURE §6): a fresh session with the save's seed, mutators and dev
+## Start a replay (ARCHITECTURE §6): a fresh session with the save's seed, map, mutators and dev
 ## overrides; events are re-issued at their own ticks as advance_replay steps. Returns null (and
-## sets replay_error) if the save was made with different params.
+## sets replay_error) if the save was made with different params or on a map this build lacks.
 static func begin_replay(doc: Dictionary, to_tick: int = -1, params_path: String = "",
 		with_twin: bool = false) -> RefCounted:
 	var ids := PackedStringArray(doc.get("mutators", []))
 	var dev: Dictionary = doc.get("dev_overrides", {})
-	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, with_twin, params_path, dev)
+	var map := String(doc.get("map", DEFAULT_MAP))  # saves from before M11 have no map
+	if params_path == "" and map_path(map) == "":
+		replay_error = "This save uses the map \"%s\", which this version doesn't have." % map
+		return null
+	var s: RefCounted = load("res://ui/session.gd").new(int(doc["seed"]), ids, with_twin, params_path, dev, map)
 	s.daily = String(doc.get("daily", ""))
 	var want := String(doc.get("params_sha256", ""))
 	if want != "" and want != s.params.compiled_sha256:
@@ -501,6 +534,7 @@ func advance_replay(budget_ms: int) -> bool:
 func summary() -> Dictionary:
 	var out := {
 		"seed": run_seed,
+		"map": map_id,
 		"params_sha256": params.compiled_sha256,
 		"mutators": Array(mutator_ids),
 		"dev_overrides": dev_overrides,

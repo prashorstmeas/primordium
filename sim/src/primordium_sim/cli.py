@@ -1,11 +1,13 @@
 """Command-line entry point: primordium run | sweep | daily.
 
-  primordium run --seed N [--ticks T] [--events file.json] [--params path] [--set k=v ...] --out DIR
-  primordium sweep --seeds A:B [--jobs J] [--ticks T] [--params path] [--set k=v ...] --out DIR
+  primordium run --seed N [--ticks T] [--events file.json] [--map ID | --params path] [--set k=v ...]
+                 --out DIR
+  primordium sweep --seeds A:B [--jobs J] [--ticks T] [--map ID | --params path] [--set k=v ...] --out DIR
   primordium daily [--date YYYY-MM-DD]
 
 `run` writes timeseries.csv, tree.nwk and summary.json (ARCHITECTURE §8). `sweep` runs seeds
 A..B inclusive in parallel, writes those three files per seed under seed<N>/, plus sweep.csv.
+`--map` picks a vent map's compiled params (game/data/maps.json; default: the default map).
 `daily` prints the seed of the day (UTC date by default; MVP_SPEC §12.4).
 `--set` overrides values that don't change the world build (e.g. init_q=0); use
 tools/build_params.py --set for grid, vent, minerals or warm-up changes.
@@ -57,7 +59,7 @@ def luca_info(sim: Sim) -> dict | None:
             "n_func": ph.n_func[i], "func_frac": ph.n_func[i] / ph.L[i] if ph.L[i] else 0.0}
 
 
-def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict) -> dict:
+def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict, map_id: str = P.DEFAULT_MAP) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     with (out / "timeseries.csv").open("w", newline="") as f:
         wr = csv.DictWriter(f, fieldnames=COLUMNS)
@@ -66,6 +68,7 @@ def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict) -> dict:
     (out / "tree.nwk").write_text(sim.export_newick() + "\n")
     summary = {
         "seed": sim.seed,
+        "map": map_id,
         "params_sha256": sim.params.compiled_sha256,
         "overrides": overrides,
         "outcome": sim.outcome_name,
@@ -82,8 +85,8 @@ def write_outputs(sim: Sim, out: Path, seconds: float, overrides: dict) -> dict:
 
 
 def run_one(seed: int, ticks: int | None, params_path: str | None, sets: list[str], out: Path,
-            event_list: list[dict] | None = None) -> dict:
-    p = P.load(params_path or P.default_path())
+            event_list: list[dict] | None = None, map_id: str = P.DEFAULT_MAP) -> dict:
+    p = P.load(params_path or P.map_path(map_id))
     overrides = parse_set(sets, p)
     if overrides:
         p = p.with_values(**overrides)
@@ -92,12 +95,12 @@ def run_one(seed: int, ticks: int | None, params_path: str | None, sets: list[st
     for evt in event_list or []:
         sim.schedule_event(evt)
     sim.run(ticks)
-    return write_outputs(sim, out, time.perf_counter() - t0, overrides)
+    return write_outputs(sim, out, time.perf_counter() - t0, overrides, map_id)
 
 
 def _sweep_job(args: tuple) -> dict:
-    seed, ticks, params_path, sets, out = args
-    s = run_one(seed, ticks, params_path, sets, out / f"seed{seed}")
+    seed, ticks, params_path, sets, out, map_id = args
+    s = run_one(seed, ticks, params_path, sets, out / f"seed{seed}", map_id=map_id)
     fin = s["final"] or {}
     luca = s["luca"] or {}
     return {"seed": seed, "outcome": s["outcome"], "end_tick": s["end_tick"],
@@ -123,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="stop after T ticks (default: run to an ending)")
     common.add_argument("--params", default=None,
                         help="compiled params (default: game/data/params.compiled.json)")
+    common.add_argument("--map", default=P.DEFAULT_MAP, metavar="ID",
+                        help="vent map id from game/data/maps.json (default: default)")
     common.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE")
     common.add_argument("--out", type=Path, required=True)
     r = sub.add_parser("run", parents=[common], help="one run")
@@ -140,15 +145,23 @@ def main(argv: list[str] | None = None) -> int:
         print(S.daily_seed(args.date or S.today_utc()))
         return 0
 
+    if args.cmd in ("run", "sweep"):
+        if args.params and args.map != P.DEFAULT_MAP:
+            ap.error("use either --map or --params, not both")
+        try:
+            P.map_path(args.map)
+        except KeyError as e:
+            ap.error(str(e.args[0]))
+
     if args.cmd == "run":
         evts = load_events(args.events) if args.events else None
-        summ = run_one(args.seed, args.ticks, args.params, args.set, args.out, evts)
+        summ = run_one(args.seed, args.ticks, args.params, args.set, args.out, evts, args.map)
         print(f"seed {args.seed}: {summ['outcome']} at tick {summ['end_tick']} "
               f"({summ['seconds']} s) -> {args.out}")
         return 0
     if args.cmd == "sweep":
         seeds = parse_seeds(args.seeds)
-        jobs = [(sd, args.ticks, args.params, args.set, args.out) for sd in seeds]
+        jobs = [(sd, args.ticks, args.params, args.set, args.out, args.map) for sd in seeds]
         rows: list[dict] = []
         if args.jobs > 1:
             with ProcessPoolExecutor(max_workers=args.jobs) as ex:
