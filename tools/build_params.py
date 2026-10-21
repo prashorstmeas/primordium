@@ -7,6 +7,10 @@ Also compiles game/data/mutators.json -> mutators.compiled.json (MVP_SPEC §12.3
 overrides are validated against the schema, may not touch warm-up keys (world, fields), and floats
 are hex-encoded like params so no decimal text crosses between languages.
 
+Also compiles each non-default map in game/data/maps.json (vent maps, MILESTONES M11) into
+params.<id>.compiled.json: params.json with the map's world/flicker overrides, its own minerals and
+its own warm-up. The default map is params.compiled.json itself, which maps never change.
+
 Usage: build_params.py [--in game/data/params.json] [--out game/data/params.compiled.json]
                        [--set key=value ...]
 """
@@ -30,6 +34,11 @@ DEFAULT_IN = ROOT / "game" / "data" / "params.json"
 DEFAULT_OUT = ROOT / "game" / "data" / "params.compiled.json"
 MUTATORS_IN = ROOT / "game" / "data" / "mutators.json"
 MUTATORS_OUT = ROOT / "game" / "data" / "mutators.compiled.json"
+MAPS_IN = ROOT / "game" / "data" / "maps.json"
+DEFAULT_MAP = "default"
+# Keys a map may set: the world layout and the stage-2 flicker. Everything else stays shared, so
+# maps change where and how the vent feeds the world, never the model's rates.
+MAP_KEYS = ("world_seed", "vent_x0", "vent_x1", "mineral_density", "flicker_period", "flicker_amp")
 EVENT_TYPES = ("SHELTER", "RELOCATE", "STRESS", "NAME_CLADE")
 
 # Schema: every key, grouped as in SIM_MODEL §15. Keys in INT_KEYS are ints; everything else is float.
@@ -177,6 +186,40 @@ def compile_mutators(raw: dict, source_sha256: str) -> dict:
     return {"format": FORMAT, "source_sha256": source_sha256, "mutators": out}
 
 
+def check_maps(raw: list) -> list[dict]:
+    """Validate maps.json: unique ids, `default` first with no overrides, only MAP_KEYS."""
+    if not isinstance(raw, list) or not raw or raw[0].get("id") != DEFAULT_MAP:
+        raise ParamsError(f"maps.json must be a list starting with {DEFAULT_MAP!r}")
+    seen: set[str] = set()
+    for m in raw:
+        mid = m.get("id")
+        if not isinstance(mid, str) or not mid.isidentifier() or mid in seen:
+            raise ParamsError(f"map id {mid!r}: needs a unique lowercase identifier")
+        if not isinstance(m.get("name"), str) or not isinstance(m.get("description"), str):
+            raise ParamsError(f"map {mid!r}: needs a name and a description")
+        seen.add(mid)
+        over = m.get("overrides")
+        if not isinstance(over, dict):
+            raise ParamsError(f"map {mid!r}: overrides must be an object")
+        bad = [k for k in over if k not in MAP_KEYS]
+        if bad:
+            raise ParamsError(f"map {mid!r}: may only set {list(MAP_KEYS)}; got {bad}")
+        if mid == DEFAULT_MAP and over:
+            raise ParamsError("the default map is params.json itself; it takes no overrides")
+    return raw
+
+
+def map_out(mid: str) -> Path:
+    return DEFAULT_OUT.with_name(f"params.{mid}.compiled.json")
+
+
+def compile_map(raw_params: dict, params_sha256: str, m: dict, maps_sha256: str) -> dict:
+    doc = compile_params(raw_params, params_sha256, m["overrides"])
+    doc["map"] = m["id"]
+    doc["maps_sha256"] = maps_sha256
+    return doc
+
+
 def parse_set(items: list[str]) -> dict[str, int | float]:
     res: dict[str, int | float] = {}
     for item in items:
@@ -209,6 +252,24 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         write_compiled(mdoc, MUTATORS_OUT)
         print(f"build_params: wrote {MUTATORS_OUT}")
+    if args.src == DEFAULT_IN and not args.set and MAPS_IN.exists():
+        maps_raw = MAPS_IN.read_bytes()
+        try:
+            maps = check_maps(json.loads(maps_raw))
+            raw = json.loads(raw_bytes)
+            src_sha = hashlib.sha256(raw_bytes).hexdigest()
+            docs = {m["id"]: compile_map(raw, src_sha, m, hashlib.sha256(maps_raw).hexdigest())
+                    for m in maps[1:]}
+        except ParamsError as e:
+            print(f"build_params: {e}", file=sys.stderr)
+            return 1
+        for stale in DEFAULT_OUT.parent.glob("params.*.compiled.json"):
+            if stale.name.split(".")[1] not in docs:
+                stale.unlink()
+                print(f"build_params: removed {stale}")
+        for mid, doc in docs.items():
+            write_compiled(doc, map_out(mid))
+            print(f"build_params: wrote {map_out(mid)}")
     return 0
 
 

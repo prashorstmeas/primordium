@@ -1,10 +1,12 @@
 extends "res://tests/base_test.gd"
 ## Replays the Python run goldens (ARCHITECTURE §9) and compares state_hash every 10 ticks, the
-## event results, the outcome and the final Newick. On the first hash mismatch it writes
+## event results, the outcome and the final Newick. The map goldens do the same on each vent map's
+## shipped compiled params (MILESTONES M11). On the first hash mismatch it writes
 ## user://parity_fail_<seed>_<tick>.json for tools/diff_state.py.
 
 const Params := preload("res://sim/params.gd")
 const Sim := preload("res://sim/sim.gd")
+const Session := preload("res://ui/session.gd")
 const GOLDEN := "res://tests/golden/"
 
 
@@ -18,7 +20,10 @@ func _replay(seed_value: int) -> void:
 	var g := _golden("run_%d.json" % seed_value)
 	if g.is_empty():
 		return
-	var params: RefCounted = Params.load_file(GOLDEN + String(g["params"]))
+	_replay_golden(g, Params.load_file(GOLDEN + String(g["params"])), seed_value)
+
+
+func _replay_golden(g: Dictionary, params: RefCounted, seed_value: int) -> void:
 	var sim: Sim = Sim.new(params, seed_value)
 	for evt: Dictionary in g["events"]:
 		sim.schedule_event(evt.duplicate(true))
@@ -75,3 +80,22 @@ func test_parity_seed_2() -> void:
 
 func test_parity_seed_3() -> void:
 	_replay(3)
+
+
+func test_parity_maps() -> void:
+	var finals := {}
+	for m: Dictionary in Session.load_maps():
+		var g := _golden("map_%s.json" % m["id"])
+		if g.is_empty():
+			continue
+		var base: RefCounted = Params.load_file(Session.map_path(m["id"]))
+		if not check_eq(base.compiled_sha256, String(g["params_sha256"]), "map %s params; run make golden" % m["id"]):
+			continue
+		var sched := {}
+		for k: String in g["schedule"]:
+			sched[k] = int(g["schedule"][k])
+		var before := failures.size()
+		_replay_golden(g, base.with_values(sched), int(g["seed"]))
+		check(failures.size() == before, "map %s parity" % m["id"])
+		finals[String(g["final_hash"])] = m["id"]
+	check_eq(finals.size(), Session.load_maps().size(), "every map gives a different run")

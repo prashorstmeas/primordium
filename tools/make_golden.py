@@ -5,8 +5,10 @@
   results of + × ÷ sqrt computed in Python, so Godot checks decoding *and* IEEE arithmetic.
 - params_small.compiled.json + run_<seed>.json (seeds 1-3): the small override world with a
   scripted event log touching all four event types; state_hash every 10 ticks, final Newick, outcome.
+- map_<id>.json for every vent map (MILESTONES M11): the same scripted run (seed 1) on that map's
+  shipped compiled params with the short schedule below, so parity also covers each map's world.
 
-Usage: make_golden.py [rng|floats|run|all]
+Usage: make_golden.py [rng|floats|run|maps|all]
 """
 
 import json
@@ -31,6 +33,11 @@ import build_params as B  # noqa: E402
 SMALL = {"grid_w": 16, "grid_h": 16, "vent_x0": 6, "vent_x1": 10, "n_init": 30, "stage1_end": 100,
          "stage2_end": 200, "wane_ticks": 100, "max_ticks": 400}
 RUN_SEEDS = (1, 2, 3)
+# Map goldens: the shipped 64x64 world of each map, with a schedule short enough to pass through
+# all stages in 800 ticks, with stage 2 long enough for the default flicker to switch twice and
+# Restless's four times. Schedule keys don't touch the warm-up.
+MAP_SCHEDULE = {"stage1_end": 100, "stage2_end": 600, "wane_ticks": 100, "max_ticks": 800}
+MAP_SEED = 1
 HASH_EVERY = 10
 RNG_SEEDS = (0, 1, 42, 123456789)
 RANDINT_NS = (1, 2, 3, 7, 49, 100, 3000, 2**31)
@@ -144,30 +151,44 @@ def make_runs() -> None:
     print(f"make_golden: wrote {GOLDEN / 'params_small.compiled.json'}")
     params = P.from_compiled(doc)
     for seed in RUN_SEEDS:
-        sim = Sim(params, seed)
-        hashes = [[0, sim.state_hash()]]
-        while sim.outcome == 0:
-            evt = script_event(sim)
-            if evt is not None:
-                sim.queue_event(evt)
-            sim.step()
-            if sim.tick % HASH_EVERY == 0 or sim.outcome != 0:
-                hashes.append([sim.tick, sim.state_hash()])
-        log = sim.event_log
-        write_json(f"run_{seed}.json", {
-            "format": 1, "seed": seed, "params": "params_small.compiled.json",
-            "events": [{k: v for k, v in e.items() if k not in ("accepted", "reason")} for e in log],
-            "results": [[e["accepted"], e["reason"]] for e in log],
-            "hashes": hashes, "final_tick": sim.tick, "outcome": sim.outcome_name,
-            "luca_node": sim.luca_node, "newick": sim.export_newick(),
-            "final_hash": sim.state_hash(),
-        })
+        write_json(f"run_{seed}.json", {"format": 1, "seed": seed, "params": "params_small.compiled.json",
+                                        **scripted_run(params, seed)})
+
+
+def scripted_run(params: P.Params, seed: int) -> dict:
+    sim = Sim(params, seed)
+    hashes = [[0, sim.state_hash()]]
+    while sim.outcome == 0:
+        evt = script_event(sim)
+        if evt is not None:
+            sim.queue_event(evt)
+        sim.step()
+        if sim.tick % HASH_EVERY == 0 or sim.outcome != 0:
+            hashes.append([sim.tick, sim.state_hash()])
+    log = sim.event_log
+    return {
+        "events": [{k: v for k, v in e.items() if k not in ("accepted", "reason")} for e in log],
+        "results": [[e["accepted"], e["reason"]] for e in log],
+        "hashes": hashes, "final_tick": sim.tick, "outcome": sim.outcome_name,
+        "luca_node": sim.luca_node, "newick": sim.export_newick(),
+        "final_hash": sim.state_hash(),
+    }
+
+
+def make_maps() -> None:
+    for m in P.load_maps():
+        params = P.load(P.map_path(m["id"]))
+        write_json(f"map_{m['id']}.json", {
+            "format": 1, "seed": MAP_SEED, "map": m["id"], "params_sha256": params.compiled_sha256,
+            "schedule": MAP_SCHEDULE, **scripted_run(params.with_values(**MAP_SCHEDULE), MAP_SEED)})
 
 
 def main(argv: list[str]) -> int:
     what = argv[0] if argv else "all"
     if what in ("run", "all"):
         make_runs()
+    if what in ("maps", "all"):
+        make_maps()
     if what in ("rng", "all"):
         make_rng()
     if what in ("floats", "all"):

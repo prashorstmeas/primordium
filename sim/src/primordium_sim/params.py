@@ -58,6 +58,27 @@ def default_path() -> Path:
     return Path(__file__).resolve().parents[3] / "game" / "data" / "params.compiled.json"
 
 
+DEFAULT_MAP = "default"
+
+
+def maps_path() -> Path:
+    return default_path().with_name("maps.json")
+
+
+def load_maps(path: str | Path | None = None) -> list[dict]:
+    """Vent maps (MILESTONES M11): [{id, name, description, overrides}], `default` first."""
+    return json.loads(Path(path or maps_path()).read_text())
+
+
+def map_path(map_id: str) -> Path:
+    """Compiled params for a map: params.compiled.json for the default, else params.<id>.compiled.json."""
+    if map_id == DEFAULT_MAP:
+        return default_path()
+    if map_id not in {m["id"] for m in load_maps()}:
+        raise KeyError(f"unknown map {map_id!r}")
+    return default_path().with_name(f"params.{map_id}.compiled.json")
+
+
 def mutators_path() -> Path:
     return default_path().with_name("mutators.compiled.json")
 

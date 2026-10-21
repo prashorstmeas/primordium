@@ -233,3 +233,78 @@ If a target can't be met by tuning, stop and write up what was tried. Don't chan
 - Daily seed: for five fixed dates listed in `MVP_SPEC.md` §12.4, Godot, `primordium daily` and the spec agree.
 - A 50-seed autopilot sweep scored with `tools/score.py` is logged in `docs/TUNING_LOG.md`, with the score distribution and each component's range. Eric approves the weights and the Fast LUCA tick.
 - Eric plays one daily seed and sees the score breakdown and at least one achievement on the ending card.
+
+---
+
+## - [ ] M11 — Vent maps (approved by Eric 21/10/2026)
+
+**Read:** `ARCHITECTURE.md` §5, §6, §9; `SIM_MODEL.md` §1–2, §15; `MVP_SPEC.md` §12.3–12.4; `TUNING_LOG.md` (M3 targets, M5 mutators); `IDEAS.md` ("Parameters only: Vent maps"); this section.
+
+**Why:** Every run plays on the same 64×64 world: one vent span, one mineral layout and one flicker pattern. Mutators can't vary these, because those keys feed the build-time warm-up (`ARCHITECTURE.md` §5). Maps are the "Parameters only" item in `IDEAS.md`. They add variety with no model change: the sim, the RNG draw order and the equations stay as they are.
+
+**Build**
+- **`game/data/maps.json`:** a list of maps, each `{id, name, description, overrides}`. The overrides may set only these keys:
+  - `world_seed`, `vent_x0`, `vent_x1` and `mineral_density` (world);
+  - `flicker_period` and `flicker_amp` (schedule).
+
+  `default` has no overrides. Three proposed maps, with exact values to be tuned:
+  - **Narrow vent:** `vent_x0`/`vent_x1` 28/36.
+  - **Mineral-rich:** `mineral_density` 0.1, with a new `world_seed`.
+  - **Restless:** `flicker_period` 200, `flicker_amp` 0.6.
+- **`make params`** also builds `params.<id>.compiled.json` for each non-default map, with its own warm-up. `params.compiled.json` (the default map) stays byte-identical. The CI freshness check covers the new files.
+- **Save header and `summary.json`** gain `"map": "<id>"` (missing means `default`). Replay and F9 load that map's compiled params. The existing `params_sha256` check still refuses a save whose params don't match.
+- **New-run screen:** a map picker, next to the mutators. Maps and mutators combine. The ending card names the map.
+- **Python:** `primordium run|sweep --map <id>`, a shortcut for `--params` with that map's compiled file.
+- **Daily seed** (§12.4) stays on the default map unless Eric prefers the date to pick a map (question below).
+- **Docs:** update `ARCHITECTURE.md` §5 (`maps.json` is a second parameter source) and §6. Update `CLAUDE.md`'s "edit parameters only in `params.json`" rule to include `maps.json`, after Eric agrees.
+
+**Accept**
+- `make test` and `make parity` pass. The default map's compiled params, goldens and seed-31 result (WIN at 13,700, same hash) are unchanged.
+- A parity test runs one golden-style small run per map, checking that Python and Godot give the same hashes there too.
+- `test_replay.gd`: a session on a non-default map saves, replays to the same hash, and refuses to load against the default map's params.
+- For each map, a 50-seed autopilot sweep meets the M3 core targets:
+  - extinction before stage 3 in < 10% of seeds;
+  - win rate 10–35%.
+
+  Logged in `docs/TUNING_LOG.md` with each change, as in M3. Tuning changes `maps.json` only.
+- Eric plays one run on each map and finds them noticeably different.
+
+---
+
+## - [ ] M12 — From the cosmos to the vent: a 3D opening (approved by Eric 20/10/2026)
+
+**Read:** `MVP_SPEC.md` §1, §3, §8, §9; `ARCHITECTURE.md` §3, §10; `REQUIREMENTS.md` §5; this section.
+
+**Why:** The game shows only a flat 2D grid. A short 3D opening would tell the player where they are before the first cell appears. The camera falls from the observable universe into a galaxy, then a solar system, then a young ocean planet in its star's habitable ("Goldilocks") zone. It ends at the alkaline vent on that planet's sea floor, where the run (and LUCA) begins.
+
+**Constraints**
+- **Same renderer:** `gl_compatibility` already supports 3D on desktop (OpenGL 3.3) and in the browser (WebGL 2). No renderer switch, no Godot upgrade (`CLAUDE.md`).
+- **No new dependencies or asset packs.** Everything is procedural: meshes built in code, `MultiMesh` point clouds and small `.gdshader` files. The export grows by at most 2 MB.
+- **The sim is untouched.** The opening is UI only. Its randomness comes from a UI-side `RandomNumberGenerator` seeded from the run seed, never the sim RNG (`ARCHITECTURE.md` §3). Goldens, parity and the seed-31 hash don't change. Each seed gets its own look of planet and system, but the run is the same.
+
+**Build** (new `game/ui/cosmos/`, one `Node3D` scene driven by a single camera path with `Tween`s; about 45–60 s, skippable with any key, click or the Skip button):
+1. **Universe:** a cosmic-web point cloud (tens of thousands of faint points along filaments) and a caption: "13.8 billion years ago, the universe began. Most of it is still empty."
+2. **Galaxy:** a spiral galaxy built from points on logarithmic arms, with a glowing bulge. The camera dives towards an outer arm. Caption: about 100 billion stars, and one ordinary star 26,000 light-years from the centre.
+3. **Solar system:** an emissive star, rocky and giant planets on orbit lines, and the habitable zone as a translucent green ring. The camera follows the planet inside it. Caption: liquid water is possible only in a narrow band of distances from the star.
+4. **The planet, about 4.2 billion years ago:**
+   - a sphere with a procedural ocean-and-island shader, a cloud layer and an atmosphere rim;
+   - a dim, slightly red young star;
+   - the camera descends through the clouds and the ocean surface to the sea floor;
+   - the shot fades into the existing vent view, as stage 1 begins.
+
+   Caption: LUCA, the last universal common ancestor, lived about 4.2 billion years ago (Moody et al. 2024). One idea is that life began at alkaline hydrothermal vents.
+- **Where it plays:** on first launch, on "Watch the opening" from the new-run screen, and optionally before each run (a setting, off by default after the first time).
+- **Runs straight into the game:** the session (sim) starts only when the opening ends or is skipped, so replays, saves and the daily seed are unaffected.
+- **Fallback:** a `--no-intro` launch flag. Headless tests and `--quit-on-end` runs never play the opening.
+- **Docs:** `MVP_SPEC.md` (a new opening section, captions in plain language with sources), `ARCHITECTURE.md` §10 (the 3D scene, its UI-only randomness and its performance budget).
+
+**Accept**
+- `make test`, `make parity` and the CI `export` job pass. The goldens and the seed-31 result are unchanged.
+- A new `test_cosmos.gd` checks that:
+  - the scene instantiates headless and runs through every stage;
+  - skip works at every stage;
+  - it emits `finished` exactly once;
+  - a session started after the opening has the same state hash as one started without it.
+- **Performance:** at least 30 fps throughout the opening on Eric's laptop, both in the Windows `.exe` and in the Web build in Chrome. The Web build still loads without special server headers.
+- Screenshots of each stage are attached to the PR (from the Linux build in CI, or taken locally).
+- **Eric watches it** and approves the look, the length and the captions.

@@ -38,7 +38,7 @@ static func read_hash(path: String) -> Array:
 	return [int(parts[0]), parts[1]]
 
 
-## Saves in `dir`, newest first: [{path, name, seed, tick, mutators}].
+## Saves in `dir`, newest first: [{path, name, seed, tick, map, mutators}].
 static func list(dir: String = DIR) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not DirAccess.dir_exists_absolute(dir):
@@ -56,5 +56,6 @@ static func list(dir: String = DIR) -> Array[Dictionary]:
 		if doc.is_empty():
 			continue
 		out.append({"path": path, "name": n.get_basename(), "seed": int(doc.get("seed", 0)),
-				"tick": int(doc.get("tick", -1)), "mutators": Array(doc.get("mutators", []))})
+				"tick": int(doc.get("tick", -1)), "map": String(doc.get("map", "default")),
+				"mutators": Array(doc.get("mutators", []))})
 	return out

@@ -10,7 +10,7 @@ Godot binary: `$GODOT` (default `godot`). It must report 4.7.x.
 
 ## Hard rules
 - `sim/` (Python) is the reference. Change the model there first, then `make golden`, then port to `game/sim/`, then `make parity`. Update `docs/SIM_MODEL.md` in the same change.
-- Edit parameters only in `game/data/params.json`, then run `make params`. Never hand-edit `params.compiled.json` or anything in `game/tests/golden/`.
+- Edit parameters only in `game/data/params.json` (and a vent map's overrides only in `game/data/maps.json`), then run `make params`. Never hand-edit `params.compiled.json`, `params.<map>.compiled.json` or anything in `game/tests/golden/`. After changing `maps.json`, also run `make golden` (the map goldens record each map's compiled params).
 - Core code (`sim/src/primordium_sim/`, `game/sim/`) follows the determinism contract in `docs/ARCHITECTURE.md` §3. No exceptions without updating that section.
 - RNG draw order is spec (`docs/SIM_MODEL.md` §7). Adding, removing or reordering a draw means updating the spec, both implementations and the goldens together.
 - In M3, tune by editing `params.json` only. Changing model equations needs Eric's approval.

@@ -136,7 +136,7 @@ Every ending card also shows the **prediction score** (§12.1) and the **"Histor
 
 ## 12. Run variety (added 17/10/2026)
 
-Three mechanics that give each run a goal beyond survival, a payoff at the end, and replay variety. None changes the simulation model: they are scoring, presentation and parameter presets, so parity is unaffected.
+Mechanics that give each run a goal beyond survival, a payoff at the end, and replay variety. None changes the simulation model: they are scoring, presentation and parameter presets, so parity is unaffected.
 
 ### 12.1 Name as a prediction bet
 
@@ -201,9 +201,40 @@ UI-side only: computed from a finished run's `summary.json`, never fed back into
 
 The weights and thresholds come from the 50-seed autopilot sweep in `TUNING_LOG.md` (M10).
 
+### 12.5 Vent maps (M11)
+
+A **vent map** is a different world for the same model: where the vent sits, where the minerals are, and how the vent flickers in stage 2. Picked on the new-run screen ("Vent map"), with `--map=<id>` at launch, or `primordium run|sweep --map <id>` in Python. Maps and mutators combine. Maps live in `game/data/maps.json`; each non-default map has its own compiled params with its own warm-up (ARCHITECTURE §5).
+
+| Map | Overrides | What changes |
+|---|---|---|
+| Default vent | none | the M3 world |
+| Narrow vent | `vent_x0` 28, `vent_x1` 36 (default 24, 40) | half the vent width: less food, more crowding at the source |
+| Mineral-rich | `world_seed` 20261021, `mineral_density` 0.1 (default 20261006, 0.05) | twice the catalytic sites, in a different layout |
+| Restless | `flicker_period` 200, `flicker_amp` 0.6 (default 400, 0.4) | stage 2 flickers twice as often, down to 40% |
+
+- The save header and `summary.json` record `"map"` (missing means `default`). Load uses that map's params.
+- The ending card names the map.
+- The **seed of the day** (§12.4) is always on the default map, so every player's daily run is on the same world.
+- Each map's values are tuned so a 50-seed autopilot sweep meets the M3 core targets (extinction before stage 3 < 10%, win rate 10–35%); see `TUNING_LOG.md` (M11).
+
 ## 13. Rewind and the multiverse (M7, stretch)
 
 - **Snapshots.** Every 1,000 ticks the game captures the full state (fields, cells, RNG, phylogeny, counters, cooldowns, stress zones, stats history, event log), zstd-compressed (~170 KB on the full world). At most 30 per branch are kept; over the cap, every second snapshot in the older half is dropped, so early rewinds stay possible.
 - **Rewind** (K, or "Rewind…" on the ending card) picks a snapshot of the current branch and starts a **new branch** there: the event log and bets fork at that tick, and the new branch inherits the earlier snapshots. The original branch is kept unchanged.
 - **Multiverse panel.** Branches as a tree: branch tick, outcome and, for a LUCA, its traits. "Switch to selected branch" returns to any branch, including its ending card, so endings can be compared side by side.
 - Each branch runs its own "History without you" twin (§12.2). Snapshots are in memory only; saves (F5) store the current branch's event log.
+
+## 14. The opening (M12)
+
+A skippable, ~50 s 3D cinematic before the first run (`game/ui/cosmos.gd`, shaders in `game/ui/cosmos/`). It tells the player where they are, from the largest scale down to the vent. Captions, in order:
+
+1. **Universe** (11 s): "13.8 billion years ago, the universe began. Gravity has since gathered matter into a web of filaments around vast, empty voids." A point cloud of clusters joined by faint filaments.
+2. **Galaxy** (13 s): "One galaxy among billions, with about 100 billion stars. Far out on a spiral arm, some 26,000 light-years from the centre, an ordinary star forms." A two- or four-armed logarithmic spiral (22–28° pitch) of young blue stars over an older, warmer disc and bulge.
+3. **Solar system** (13 s): "Around it, planets. Only in a narrow band of distances, the habitable or "Goldilocks" zone, is it neither too hot nor too cold for liquid water." Six planets on Keplerian orbits; the habitable zone as a green ring. The camera follows the ocean world inside it, and the guides fade.
+4. **The planet, about 4.2 billion years ago** (14 s): "About 4.2 billion years ago: a young ocean world. On its sea floor, warm alkaline water seeps from hydrothermal vents. LUCA, the last common ancestor of all life, may have begun in places like this." Mostly ocean with a few dark volcanic islands, clouds, an atmosphere rim, a close young Moon, and a dimmer, redder young Sun. The camera descends to the sea and fades underwater.
+
+Sources: universe age (Planck 2018); Sun's distance from the galactic centre (~26,000 light-years); LUCA age (Moody et al. 2024, as in §8); the alkaline-vent hypothesis (§8).
+
+- **When it plays:** automatically on first launch only (`intro_seen` in `user://settings.json`), from "Watch the opening" on the new-run screen, and before each run if "Play the opening before each run" is ticked (off by default). Any key, a click or the Skip button ends it.
+- **Never:** headless, with `--no-intro`, or with `--quit-on-end` or `--autostart`.
+- **Per seed:** the opening is seeded from the run seed (arms, planet layout, sea level), so each seed gets its own look of world. It is UI only and never touches the sim (ARCHITECTURE §10).

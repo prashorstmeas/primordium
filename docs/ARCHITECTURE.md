@@ -183,13 +183,16 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
 
 `make params` also compiles `game/data/mutators.json` into `mutators.compiled.json` (same int/hex-float encoding). Mutators may not override `world` or `fields` keys, because those feed the warm-up; `make test-py` fails if the compiled file is stale.
 
+**Vent maps (M11).** `game/data/maps.json` is the second parameter source: a list of maps, each `{id, name, description, overrides}`, with `default` first and empty. A map may set only `world_seed`, `vent_x0`, `vent_x1`, `mineral_density`, `flicker_period` and `flicker_amp`. Because the world keys feed the warm-up, `make params` builds a whole compiled file per non-default map, `params.<id>.compiled.json`: `params.json` with the map's overrides, validated, with its own minerals and its own warm-up. It has the same format plus `"map": "<id>"` and `"maps_sha256"` (sha256 of `maps.json`); `source_sha256` is still that of `params.json`. The default map is `params.compiled.json` itself, which maps never change. `make params` deletes compiled files of maps that no longer exist. `make test-py` fails if any map file is stale, missing or left over, and CI rebuilds them and fails on any difference. The game reads only the ids, names and descriptions from `maps.json`; the sim reads only compiled files. Mutators apply on top of a map's params, as on the default.
+
 ## 6. Event log (save file)
 
 ```json
 {
   "format": 1,
   "seed": 42,
-  "params_sha256": "<sha256 of params.compiled.json>",
+  "map": "narrow_vent",
+  "params_sha256": "<sha256 of the map's compiled params>",
   "mutators": ["fast_collapse"],
   "events": [
     {"t": 1200, "type": "SHELTER",    "cell_ids": [5, 9, 12]},
@@ -201,6 +204,7 @@ Both implementations load **only** the compiled file. `make test` fails if `sour
 ```
 
 - The log holds every event the player *issued*, including ones the sim rejects. Replay revalidates, so rejections reproduce.
+- `map` is the vent map id (M11). Missing means `default`, as in saves made before M11. Load uses that map's compiled params; a save on a map this build doesn't have is refused.
 - `mutators` lists the active mutator ids (MVP_SPEC §12.3), in the order chosen; load applies their overrides from `game/data/mutators.json` before `Sim.new`. Missing or empty means none.
 - `daily` (optional, `"YYYY-MM-DD"`) marks a seed of the day (MVP_SPEC §12.4). Replay and branches keep it; the sim never reads it.
 - **Load** = `Sim.new(params, seed)`, then step with events re-queued at their `t` until reaching the saved tick (headless at Max speed behind a progress bar). Events stamped with the saved tick itself (issued but not yet applied when saving) are re-queued after the replay stops, so they apply on the next step as in the original run.
@@ -217,7 +221,7 @@ All `(dx, dy)` with `|dx| ≤ 3` and `|dy| ≤ 3`, sorted by key `(dx*dx + dy*dy
 |---|---|---|
 | `timeseries.csv` | both | one row per check: `tick, stage, vent, pop, median_gen, mean_p, mean_q, mean_h, mean_r, mean_s, mean_m, mean_L, mean_func_frac, median_p, median_q, median_L, births, deaths, named_clades, criteria_met, streak_gens` |
 | `tree.nwk` | both | pruned Newick (`SIM_MODEL.md` §12) |
-| `summary.json` | both | seed, params hash, outcome, end tick, `vent_off_tick`, LUCA node (id, gen, birth tick, traits, `L`, `n_func`), final `state_hash`; the game adds bets, twin, `daily`, and for a finished run `score` and `achievements` (MVP_SPEC §12.4) |
+| `summary.json` | both | seed, `map` (M11), params hash, outcome, end tick, `vent_off_tick`, LUCA node (id, gen, birth tick, traits, `L`, `n_func`), final `state_hash`; the game adds bets, twin, `daily`, and for a finished run `score` and `achievements` (MVP_SPEC §12.4) |
 | `events.json` | game | the event log (§6) |
 
 The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python writes to `--out`. In the Web build `user://` is the browser's IndexedDB, so "Export run" also downloads the four files as `<same name>.zip` (one folder inside), and "Open folder" is hidden.
@@ -230,6 +234,8 @@ The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python write
 - `golden/floats.json`: 1,000 doubles (including negatives, subnormals and ±0) as hex and as one base64 array, plus Python's `x+y`, `x×y`, `x÷y` and `sqrt(|x|)` on neighbouring pairs, so Godot checks decoding and IEEE arithmetic.
 - `golden/run_<seed>.json` for seeds `1, 2, 3` on a **small override** world: `grid 16×16`, `vent_x0..x1 = 6..10`, `n_init 30`, `stage1_end 100`, `stage2_end 200`, `wane_ticks 100`, `max_ticks 400`, with a scripted event log that exercises all four event types. It records `state_hash` every 10 ticks, the final Newick string, and the outcome. The small world's compiled params are written to `golden/params_small.compiled.json`.
 
+- `golden/map_<id>.json` for every vent map (M11): the same scripted run, seed 1, on that map's **shipped** compiled params with a short schedule (`stage1_end 100`, `stage2_end 600`, `wane_ticks 100`, `max_ticks 800`; schedule keys don't touch the warm-up), long enough for each map's stage-2 flicker to switch. It records the compiled file's sha256, so tuning a map in `maps.json` means `make params` then `make golden`.
+
 `game/tests/test_parity.gd` replays each golden run (scheduling its event log) and compares the hashes, the event results, the outcome and the final Newick. On the first mismatch, it writes `user://parity_fail_<seed>_<tick>.json` via `dump_state()`. `tools/diff_state.py <dump>` replays the same golden run in Python to that tick and names the first differing quantity (field site, cell column or scalar); pass a second dump to compare two files directly.
 
 ## 10. Godot runtime
@@ -239,6 +245,7 @@ The game writes to `user://runs/<YYYY-MM-DD_HH-MM-SS>_seed<seed>/`. Python write
 - **Inline twin** (no thread support, i.e. the single-threaded Web export, or `--twin=inline`): the twin is stepped by `session.step_twin(ms)`, never past the main run's tick. Each frame a twin that is behind steps first for up to 6 ms, then the main run uses the rest of the 12 ms, then the twin gets whatever is left. At Max speed both advance at about the same rate. After the run ends, the twin gets the full 12 ms per frame until it catches up, and "Export run" waits for it rather than blocking the page. Only the current branch's twin advances; another branch's twin resumes when the player switches back to it.
 - **World view:** overlay = 64 × 64 `Image` (RGB8) built from a `PackedByteArray` and pushed to an `ImageTexture` once per frame when the tick or overlay changed, drawn with nearest filtering at 9 px per site. Cells = one `MultiMeshInstance2D` with per-instance colour.
 - **Input → events:** UI builds the event dictionary, calls `sim.queue_event`, and appends it to the session log.
+- **The opening** (M12, MVP_SPEC §14): `ui/cosmos.gd`, a full-screen Control holding a `SubViewport` with its own 3D world, rendered by the same `gl_compatibility` renderer as everything else. Everything is procedural: `MultiMesh` billboard points (`points.gdshader`) for the cosmic web, galaxy and star fields; `SphereMesh` with fBm shaders for the star, planet, clouds and atmosphere. No imported assets. Its randomness is a `RandomNumberGenerator` seeded from `hash("primordium-opening-<seed>")`, never the sim RNG, and the run's `Session` is created only after it finishes, so it cannot change any sim state (`test_cosmos.gd` checks the hash). It runs on its own clock (`advance(dt)`), so tests step it without real time. Budget: ≥ 30 fps on the dev laptop, Windows and Web; no MSAA.
 
 ## 11. Performance budget
 

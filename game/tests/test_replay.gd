@@ -58,3 +58,31 @@ func test_replay_to_mid_tick() -> void:
 		ref.step()
 	check_eq(mid.sim.tick, 50, "stopped at tick")
 	check_eq(mid.sim.state_hash(), ref.sim.state_hash(), "mid-run state_hash")
+
+
+## M11: a run on a non-default vent map saves its map, replays on it to the same hash, and is
+## refused against the default map's params (the params_sha256 check) or on an unknown map.
+func test_replay_on_a_map() -> void:
+	var a := Session.new(4, [], false, "", {}, "narrow_vent")
+	check_eq(a.params_path, "res://data/params.narrow_vent.compiled.json", "map's compiled params")
+	scripted(a)
+	var doc: Dictionary = JSON.parse_string(JSON.stringify(a.save_log()))
+	check_eq(String(doc["map"]), "narrow_vent", "save records the map")
+	check_eq(String(a.summary()["map"]), "narrow_vent", "summary records the map")
+	var b: RefCounted = Session.replay(doc, a.sim.tick)
+	check_eq(b.map_id, "narrow_vent", "replay uses the save's map")
+	check_eq(b.sim.state_hash(), a.sim.state_hash(), "replayed state_hash on the map")
+	# The map must actually change the run: the same seed and events on the default map differ.
+	var d := Session.new(4)
+	scripted(d)
+	check(d.sim.state_hash() != a.sim.state_hash(), "the map had no effect on the state")
+	var wrong := doc.duplicate(true)
+	wrong["map"] = "default"
+	check(Session.begin_replay(wrong) == null, "refused against the default map's params")
+	check(Session.replay_error.contains("different params"), "says why: " + Session.replay_error)
+	wrong["map"] = "atlantis"
+	check(Session.begin_replay(wrong) == null, "refused on an unknown map")
+	check(Session.replay_error.contains("atlantis"), "names the map: " + Session.replay_error)
+	var old := doc.duplicate(true)
+	old.erase("map")  # saves from before M11 are on the default map
+	check(Session.begin_replay(old) == null, "a map-less save is a default-map save")

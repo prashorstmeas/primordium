@@ -270,3 +270,16 @@ Scores with the final constants (WIN only; non-WIN is 600 for TIMEOUT and 0 for 
 Speed now spreads winning runs by up to 448 points, and quality by up to 50. Minimal hand and bets only vary in played runs. A player who wins with ≥ 5 actions gives up the full 300 for minimal hand, which is roughly the value of a fast win over a slow one. The other constants (outcome bases, the 500/300/60/200 maxima, Hands off ≤ 3 actions, Rescue payout ≥ 95) are unchanged from the draft. Eric to approve.
 
 Check: on seed 31 the game's own score (exported `summary.json`), `tools/score.py` on that file, and `tools/score.py` on the Python run all give 1,933 with hands_off, no_shelter and fast_luca. The LUCA node (130324, L 14, n_func 13) matches between game and Python.
+
+## Vent maps (M11, MILESTONES) — 50-seed autopilot sweep per map, 21/10/2026
+
+Each map's shipped compiled params (`game/data/params.<id>.compiled.json`, built from `maps.json` as drafted), seeds 1–50, autopilot suite: `cd sim && uv run python -m primordium_sim.tuning --seeds 1:50 --suites autopilot --params ../game/data/params.<id>.compiled.json --out ../runs/maps/r1_<id>`. Targets (M3 core): extinction before stage 3 < 10%, win rate 10–35%. The default row is the M10 sweep (`make sweep SEEDS=1:50`), which matches run 11.
+
+| Map | Overrides | Compiled sha256 | W / X / T / E | Extinct before stage 3 | Win rate | Median WIN end tick | Pass |
+|---|---|---|---|---|---|---|---|
+| Default vent | none | `b3219284…7ab6e` | 17 / 29 / 4 / 0 | 0% | 34% | 27,250 | ✅ |
+| Narrow vent | `vent_x0` 28, `vent_x1` 36 | `b8f970d8…0bf3d0` | 12 / 36 / 1 / 1 | 0% | 24% | 20,700 | ✅ |
+| Mineral-rich | `world_seed` 20261021, `mineral_density` 0.1 | `1fde6d06…3c64b4` | 16 / 32 / 1 / 1 | 0% | 32% | 24,600 | ✅ |
+| Restless | `flicker_period` 200, `flicker_amp` 0.6 | `de86de3e…1abb28` | 10 / 38 / 1 / 1 | 0% | 20% | 25,500 | ✅ |
+
+All three pass on the first round, so `maps.json` keeps the drafted values; no tuning changes. Every map is harder than the default on autopilot (fewer wins, more extinctions), and none is unwinnable. Narrow vent's wins come earlier: fewer, more crowded lineages cross the valley sooner or not at all. Restless is the hardest (20%). Extinctions still happen at vent-off (median about tick 9,500) on every map, as on the default. Wall time 16–25 min per map on 4 workers.
