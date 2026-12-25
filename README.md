@@ -1,5 +1,7 @@
 # Primordium (working title)
 
+[![CI](https://github.com/prashorstmeas/primordium/actions/workflows/test.yml/badge.svg)](https://github.com/prashorstmeas/primordium/actions/workflows/test.yml)
+
 By Prashorst (Eric) Meas.
 
 An evolution game where **variation, inheritance and selection** drive everything. The MVP is one scale of the full vision: protocells at an alkaline hydrothermal vent must evolve from leaky, vent-dependent blobs into self-powered cells before the vent dies. The surviving population's common ancestor is revealed as **your LUCA**.
